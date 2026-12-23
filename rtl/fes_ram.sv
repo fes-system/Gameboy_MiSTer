@@ -37,10 +37,6 @@ module fes_ram #(parameter AW = 8, DW = 8)
 
 (* ramstyle = "no_rw_check" *) reg [DW-1:0] mem[2**AW];
 
-// Known contents for simulation; a block RAM powers up as zeros.
-integer i;
-initial for (i = 0; i < 2**AW; i = i + 1) mem[i] = '0;
-
 always @(posedge clk) begin
 	if (we) mem[addr] <= din;
 	dout <= mem[addr];
