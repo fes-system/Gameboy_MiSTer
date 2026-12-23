@@ -23,12 +23,12 @@ module sdram
 (
 
 	// interface to the MT48LC16M16 chip
-	inout  reg [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
+	inout      [15:0] SDRAM_DQ,   // FES: a net driven from dq_out (Quartus Pro drives no inout procedurally) // 16 bit bidirectional data bus
 	output reg [12:0] SDRAM_A,    // 13 bit multiplexed address bus
-	output reg        SDRAM_DQML, // byte mask
-	output reg        SDRAM_DQMH, // byte mask
+	output            SDRAM_DQML, // byte mask
+	output            SDRAM_DQMH, // byte mask
 	output reg  [1:0] SDRAM_BA,   // two banks
-	output reg        SDRAM_nCS,  // a single chip select
+	output            SDRAM_nCS,  // a single chip select
 	output reg        SDRAM_nWE,  // write enable
 	output reg        SDRAM_nRAS, // row address select
 	output reg        SDRAM_nCAS, // columns address select
@@ -65,6 +65,11 @@ module sdram
 	input             refresh
 );
 
+// FES: the registered write word and its enable, as upstream's SDRAM_DQ <= 'Z / data.
+reg [15:0] dq_out;
+reg        dq_oe = 0;
+assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
+
 assign SDRAM_nCS = 0;
 assign SDRAM_CKE = 1;
 assign {SDRAM_DQMH,SDRAM_DQML} = SDRAM_A[12:11];
@@ -99,10 +104,10 @@ assign rd = {ch2_rd, ch1_rd, ch0_rd};
 assign wr = {ch2_wr, ch1_wr, ch0_wr};
 
 // access manager
+// FES: module level, as Quartus Pro applies a block variable's initial value on every clock.
+reg [24:1] last_a[3] = '{'1,'1,'1};
 always @(posedge clk) begin
-	reg old_ref;
 	reg  [2:0] old_rd,old_wr;//,rd,wr;
-	reg [24:1] last_a[3] = '{'1,'1,'1};
 
 	old_rd <= old_rd & rd;
 	old_wr <= old_wr & wr;
@@ -176,8 +181,8 @@ localparam MODE_PRE    = 2'b11;
 // initialization 
 reg [1:0] mode;
 reg [4:0] reset=5'h1f;
+reg init_old=0; // FES: module level, as above
 always @(posedge clk) begin
-	reg init_old=0;
 	init_old <= init;
 
 	if(init_old & ~init) reset <= 5'h1f;
@@ -210,10 +215,10 @@ always @(posedge clk) begin
 
 	if(state == STATE_START) SDRAM_BA <= (mode == MODE_NORMAL) ? bank : 2'b00;
 
-	SDRAM_DQ <= 'Z;
+	dq_oe <= 0; // FES
 	casex({ram_req,we,mode,state})
 		{2'b1X, MODE_NORMAL, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_ACTIVE;
-		{2'b11, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE, SDRAM_DQ} <= {CMD_WRITE, data};
+		{2'b11, MODE_NORMAL, STATE_CONT }: begin {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_WRITE; dq_out <= data; dq_oe <= 1; end // FES
 		{2'b10, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_READ;
 		{2'b0X, MODE_NORMAL, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_AUTO_REFRESH;
 

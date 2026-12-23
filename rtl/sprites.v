@@ -67,13 +67,7 @@ module sprites (
 	output [2:0] spr_extra_cgb_pal,
 	output [3:0] spr_extra_index,
 	output spr_extra_pal,
-	output spr_extra_prio,
-   
-   // savestates
-   input [7:0] Savestate_OAMRAMAddr,     
-   input       Savestate_OAMRAMRWrEn,    
-   input [7:0] Savestate_OAMRAMWriteData,
-   output[7:0] Savestate_OAMRAMReadData  
+	output spr_extra_prio
 );
 
 localparam SPRITES_PER_LINE = 10;
@@ -99,42 +93,22 @@ wire [7:1] oam_addr = dma_active ? oam_addr_in[7:1] :
 wire valid_oam_addr = (oam_addr[7:4] < 4'hA); // $FEA0 - $FEFF unused range
 assign oam_do = ~valid_oam_addr ? 8'd0 : (oam_addr_in[0] ? oam_h_q : oam_l_q);
 
-wire [7:0] Savestate_OAMRAMReadDataL, Savestate_OAMRAMReadDataH;
-
-dpram #(7,8) oam_data_l (
-	.clock_a   (clk      ),
-	.address_a (oam_addr[7:1]),
-	.wren_a    (ce_cpu && oam_wr && valid_oam_addr && ~oam_addr_in[0]),
-	.data_a    (oam_di   ),
-	.q_a       (oam_l_q  ),
-	
-	.clock_b   (clk),
-	.address_b (Savestate_OAMRAMAddr[7:1]),
-	.wren_b    (Savestate_OAMRAMRWrEn & ~Savestate_OAMRAMAddr[0]),
-	.data_b    (Savestate_OAMRAMWriteData),
-	.q_b       (Savestate_OAMRAMReadDataL)
+// FES: one-port block RAMs, no second port for savestates
+fes_ram #(7,8) oam_data_l (
+	.clk  (clk),
+	.addr (oam_addr[7:1]),
+	.we   (ce_cpu && oam_wr && valid_oam_addr && ~oam_addr_in[0]),
+	.din  (oam_di),
+	.dout (oam_l_q)
 );
 
-dpram #(7,8) oam_data_h (
-	.clock_a   (clk      ),
-	.address_a (oam_addr[7:1] ),
-	.wren_a    (ce_cpu && oam_wr && valid_oam_addr && oam_addr_in[0]),
-	.data_a    (oam_di   ),
-	.q_a       (oam_h_q  ),
-
-	.clock_b   (clk),
-	.address_b (Savestate_OAMRAMAddr[7:1]),
-	.wren_b    (Savestate_OAMRAMRWrEn & Savestate_OAMRAMAddr[0]),
-	.data_b    (Savestate_OAMRAMWriteData),
-	.q_b       (Savestate_OAMRAMReadDataH)
+fes_ram #(7,8) oam_data_h (
+	.clk  (clk),
+	.addr (oam_addr[7:1]),
+	.we   (ce_cpu && oam_wr && valid_oam_addr && oam_addr_in[0]),
+	.din  (oam_di),
+	.dout (oam_h_q)
 );
-
-reg Savestate_OAMRAMAddr0_d;
-always @(posedge clk) begin
-	Savestate_OAMRAMAddr0_d <= Savestate_OAMRAMAddr[0];
-end
-
-assign Savestate_OAMRAMReadData = Savestate_OAMRAMAddr0_d ? Savestate_OAMRAMReadDataH : Savestate_OAMRAMReadDataL;
 
 reg [7:0] sprite_x[0:SPRITES_PER_LINE-1];
 reg [3:0] sprite_y[0:SPRITES_PER_LINE-1];

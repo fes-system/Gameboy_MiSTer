@@ -20,21 +20,49 @@
 //  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 //============================================================================
 
-// Bootrom checksums
-`define MISTER_CGB0_CHECKSUM 18'h2CE10
-`define ORIGINAL_CGB_CHECKSUM 18'h2F3EA
-
 module emu
 (
 	`include "sys/emu_ports.vh"
 );
 
+// FES: Quartus Pro requires a net or variable to be declared before its first
+// use; a net named in a port connection before its declaration stays a 1-bit
+// implicit net and its later assignment is dropped (Warning 16746). These are
+// upstream's declarations, moved up from where they were.
+wire        clk_sys, clk_ram;
+wire [63:0] status;
+wire        ioctl_download;
+wire        reset;
+wire  [1:0] joy_p54;
+wire  [3:0] joy_do;
+reg         paused;
+reg         isGBC = 0;
+reg         megaduck = 0;
+wire        cart_ready, sav_supported, gg_available;
+wire        ce_cpu, ce_cpu_n, ce_cpu2x;
+wire        dn_write;
+wire        cram_rd, cram_wr;
+wire [15:0] bk_addr, bk_data, bk_q;
+wire        bk_wr, bk_rtc_wr;
+reg         fast_forward;
+reg         bk_loading  = 0;
+reg         bk_state    = 0;
+reg         sav_pending = 0;
+reg [128:0] gg_code;
+wire        code_download;
+wire        ser_data_in, ser_data_out, ser_clk_in, ser_clk_out, sc_int_clock_out;
+wire        DMA_on;
+wire        speed;
+
 assign ADC_BUS  = 'Z;
-assign VGA_F1 = 0;
 
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
+
+// FES: no DDRAM: only the savestates used it
+assign DDRAM_CLK = clk_sys;
+assign {DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_RD, DDRAM_DIN, DDRAM_BE, DDRAM_WE} = '0;
 
 assign LED_USER  = ioctl_download | sav_pending;
 assign LED_DISK  = 0;
@@ -56,14 +84,11 @@ assign AUDIO_MIX = status[8:7];
 
 `include "build_id.v" 
 localparam CONF_STR = {
-	"GAMEBOY;SS3E000000:40000;",
+	"GAMEBOY;;", // FES: no savestate memory
 	"FS1,GBCGB BIN,Load ROM;",
 	"OEF,System,Auto,Gameboy,Gameboy Color,MegaDuck;",
 	"D7o79,Mapper,Auto,WisdomTree,Mani161,MBC1,MBC3;",
-	"d7o[50:48],Mapper,Auto,MD0,MD1,MD2;",
-	"-;",
-	"ONO,Super Game Boy,Off,Palette,On;",
-	"d5FC2,SGB,Load SGB border;",
+	// FES: no MegaDuck laptop mapper choice and no Super Game Boy
 	"-;",
 	"C,Cheats;",
 	"h0OH,Cheats enabled,Yes,No;",
@@ -72,82 +97,50 @@ localparam CONF_STR = {
 	"h2RA,Save Backup RAM;",
 	"OD,Autosave,Off,On;",
 	"-;",
-	"OV,Savestates to SDCard,On,Off;",
-	"o01,Savestate Slot,1,2,3,4;",
-	"h3RS,Save state (Alt-F1);",
-	"h3RT,Restore state (F1);",
-	"-;",
+	// FES: no savestate options
 
 	"P1,Audio & Video;",
 	"P1-;",
 	"P1O[44],Extra sprites,No,Yes;",
 	"P1OC,Inverted color,No,Yes;",
-	"P1o4,Screen Shadow,No,Yes;",
-	"P1O12,Custom Palette,Off,Auto,On;",
-	"h1P1FC3,GBP,Load Palette;",
+	// FES: built-in palettes in place of palette files, and no screen shadow,
+	// colour LUT file or buffer option (our own LCD stage, rtl/fes_lcd.sv)
+	"P1O12,Palette,Grey,Green,Pocket,Light;",
 	"P1OG,Frame blend,Off,On;",
 	"d4P1OU,GBC Colors,Corrected,Raw;",
-	"H9P1FC7,LUT,Load GBC Color LUT;",
-	"P1O5,Stabilize video(buffer),Off,On;",
 	"P1-;",
-	"P1O34,Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
-	"P1OLM,Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
-	"P1OIK,Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
-	"P1o2,Analog width,Narrow,Wide;",
+	"P1O[3],Aspect ratio,Original,Full Screen;", // FES: no ARC, scandoubler effects, scale or analog width; FES places the picture
 	"P1-;",
 	"P1O78,Stereo mix,none,25%,50%,100%;",
 	"P1O[43],Audio mode,Accurate,No Pops;",
 
-    "P2,Bootroms;",
+	// FES: the boot ROMs are the built-in ones
+	"P2,Hardware;",
 	"P2-;",
-	"P2FC4,BIN,Load GBC Boot;",
-	"P2FC5,BIN,Load DMG Boot;",
-	"P2FC6,BIN,Load SGB Boot;",
-	"P2-;",
-	"d6P2O[37],GBC/GBA mode,GBC,GBA;",
-    "d8P2O[42],Fast boot,Off,On;",
+	"d4P2O[37],GBC/GBA mode,GBC,GBA;",
+	"P2O[42],Fast boot,Off,On;",
 
 	"P3,Misc.;",
 	"P3-;",
 	"P3O6,Link Port,Disabled,Enabled;",
-	"P3O[45],WorkBoy Keyboard,Off,On;",
-	"P3O[46],iG Keyboard/Mouse,Off,On;",
-	"d7P3O[47],MegaDuck Laptop,Off,On;",
+	// FES: no WorkBoy, iG keyboard or MegaDuck laptop
 	"P3o6,Rumble,On,Off;",
 	"P3-;",
 	"P3OP,FastForward Sound,On,Off;",
 	"P3OQ,Pause when OSD is open,Off,On;",
-	"P3OR,Rewind Capture,Off,On;",
-	"P3-;",
-	"P3o3,Super Game Boy + GBC,Off,On;",
 
 	"-;",
 	"R0,Reset;",
-	"J1,A,B,Select,Start,FastForward,Savestates,Rewind;",
-	"I,",
-	"Slot=DPAD|Save/Load=Pause+DPAD,",
-	"Active Slot 1,",
-	"Active Slot 2,",
-	"Active Slot 3,",
-	"Active Slot 4,",
-	"Save to state 1,",
-	"Restore state 1,",
-	"Save to state 2,",
-	"Restore state 2,",
-	"Save to state 3,",
-	"Restore state 3,",
-	"Save to state 4,",
-	"Restore state 4,",
-	"Rewinding...;",
+	"J1,A,B,Select,Start,FastForward;", // FES: no Savestates or Rewind buttons, no savestate info strings
+	"jn,A,B,Select,Start,X;",
 	"V,v",`BUILD_DATE
 };
 
 ////////////////////   CLOCKS   ///////////////////
 
-wire clk_sys, clk_ram;
 wire pll_locked;
 
-assign CLK_VIDEO = clk_ram;
+assign CLK_VIDEO = clk_sys; // FES: our LCD stage runs on clk_sys
 
 pll pll
 (
@@ -160,22 +153,15 @@ pll pll
 
 ///////////////////////////////////////////////////
 
-wire [63:0] status;
 wire  [1:0] buttons;
-wire        forced_scandoubler;
-wire        direct_video;
-wire [21:0] gamma_bus;
 
-wire        ioctl_download;
 wire        ioctl_wr;
 wire [24:0] ioctl_addr;
 wire [15:0] ioctl_dout;
 wire        ioctl_wait;
 
-wire [15:0] joystick_0, joy0_unmod, joystick_1, joystick_2, joystick_3;
+wire [15:0] joystick_0; // FES: one pad (more were for the Super Game Boy)
 wire [15:0] joystick_analog_0;
-wire [10:0] ps2_key;
-wire [24:0] ps2_mouse;
 
 wire [7:0]  filetype;
 
@@ -192,7 +178,6 @@ wire        img_readonly;
 wire [63:0] img_size;
 wire [15:0] joy0_rumble;
 
-wire [64:0] RTC_bcd;
 wire [32:0] RTC_time;
 
 wire        sys_auto     = (status[15:14] == 0);
@@ -211,7 +196,7 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.ioctl_wr(ioctl_wr),
 	.ioctl_addr(ioctl_addr),
 	.ioctl_dout(ioctl_dout),
-	.ioctl_wait(ioctl_wait | save_wait),
+	.ioctl_wait(ioctl_wait),
 	.ioctl_index(filetype),
 	
 	.sd_lba('{sd_lba}),
@@ -228,35 +213,15 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 
 	.buttons(buttons),
 	.status(status),
-	.status_menumask({6'h0,
-        gbc_raw_colors, fastboot_available,
-        sys_megaduck, boot_gba_available, sgb_border_en, isGBC,
-        cart_ready, sav_supported, |tint, gg_available}),
-	.status_in({status[63:34],ss_slot,status[31:0]}),
-	.status_set(statusUpdate),
-	.direct_video(direct_video),
-	.gamma_bus(gamma_bus),
-	.forced_scandoubler(forced_scandoubler),
-
-	.joystick_0(joy0_unmod),
-	.joystick_1(joystick_1),
-	.joystick_2(joystick_2),
-	.joystick_3(joystick_3),
+	// FES: bit 7 MegaDuck, 4 Game Boy Color, 2 battery save, 0 cheats
+	.status_menumask({8'h0, sys_megaduck, 2'b00, isGBC, 1'b0, sav_supported, 1'b0, gg_available}),
+	.joystick_0(joystick_0),
 	.joystick_l_analog_0(joystick_analog_0),
 
 	.joystick_0_rumble(joy0_rumble),
-	
-	.ps2_key(ps2_key),
-	.ps2_mouse(ps2_mouse),
 
-	.info_req(ss_info_req),
-	.info(ss_info),
-	
-	.RTC(RTC_bcd),
 	.TIMESTAMP(RTC_time)
 );
-
-assign joystick_0 = joy0_unmod[9] ? 16'b0 : joy0_unmod;
 
 ///////////////////////////////////////////////////
 
@@ -272,68 +237,15 @@ wire sdram_rd;
 
 wire cart_download = ioctl_download && (filetype[5:0] == 6'h01 || filetype == 8'h80);
 wire md_download = ioctl_download && (filetype == 8'h81);
-wire palette_download = ioctl_download && (filetype == 3 /*|| !filetype*/);
-wire sgb_border_download = ioctl_download && (filetype == 2);
-wire cgb_boot_download = ioctl_download && (filetype == 4);
-wire dmg_boot_download = ioctl_download && (filetype == 5);
-wire sgb_boot_download = ioctl_download && (filetype == 6);
-wire cgb_lut_download = ioctl_download && (filetype == 7);
-wire boot_download = cgb_boot_download | dmg_boot_download | sgb_boot_download;
 
-///////////////////////////// Bootrom added features ///////////////////////////
+// FES: no Super Game Boy, palette, boot ROM or colour LUT downloads
 
-// Fastboot is available for MiSTer-built bootroms (except SGB)
-wire fastboot_available = !((isGBC && using_custom_cgb_bootrom &&  checksum_cgb != `MISTER_CGB0_CHECKSUM) || (!isGBC && using_custom_dmg_bootrom));
-// GBA mode is available for MiSTer-built CGB bootroms and the original CGB bootrom.
-// We verify that a loaded bootrom enables GBA mode by calculating a simple checksum.
-wire boot_gba_available = (!using_custom_cgb_bootrom || using_real_cgb_bios || checksum_cgb == `MISTER_CGB0_CHECKSUM);
-wire using_real_cgb_bios = (checksum_cgb == `ORIGINAL_CGB_CHECKSUM);
-
-reg using_custom_dmg_bootrom = 0;
-reg using_custom_cgb_bootrom = 0;
-always @(posedge clk_sys) begin
-	if (cgb_boot_download)
-		using_custom_cgb_bootrom <= 1;
-	if (dmg_boot_download)
-		using_custom_dmg_bootrom <= 1;
-end
-
-reg boot_download_r;
-always @(posedge clk_sys)
-    boot_download_r <= boot_download;
-
-// Calculate checksum for incoming cgb bootrom downloads
-reg [17:0] checksum_cgb;
-always @(posedge clk_sys) begin
-    // Reset checksum on new boot download
-    if (cgb_boot_download && !boot_download_r)
-        checksum_cgb <= 0;
-    else if (cgb_boot_download && ioctl_wr)
-        checksum_cgb <= checksum_cgb + ioctl_dout[15:8] + ioctl_dout[7:0];
-end
-
-////////////////////////////////////////////////////////////////////////////////
-
-localparam CARTRAM_BANK = 2'b01;
-
-//wire  [1:0] sdram_ds = cart_download ? 2'b11 : {mbc_addr[0], ~mbc_addr[0]};
+// FES: the SDRAM holds only the ROM; the cartridge's RAM is block RAM (cart.v)
 wire [15:0] sdram_do;
-wire [15:0] sdram_di = cart_download ? ioctl_dout :
-						savestate_ovr ? Savestate_CRAMWriteData :
-						cart_di;
-
-wire [24:0] sdram_addr = cart_download ? ioctl_addr[24:0] :
-						(savestate_ovr | is_cram_addr) ? { CARTRAM_BANK, 6'd0, cram_addr } :
-						{2'b00, mbc_addr[22:0]};
-
-wire sdram_oe = ~cart_download & (savestate_ovr ? Savestate_CRAMRdEn : sdram_rd);
-wire sdram_we = (cart_download & dn_write) | cram_wr;
+wire [24:0] sdram_addr = cart_download ? ioctl_addr[24:0] : {2'b00, mbc_addr[22:0]};
+wire sdram_oe = ~cart_download & sdram_rd;
+wire sdram_we = cart_download & dn_write;
 wire sdram_pause_refresh;
-wire sdram_busy;
-
-wire [15:0] save_dout;
-
-assign Savestate_CRAMReadData = bram_save ? Savestate_CRAM_Q : sdram_do;
 
 sdram sdram
 (
@@ -353,23 +265,22 @@ sdram sdram
 	.clk        ( clk_ram           ),
 	.init       (0), //~clock_locked),
 
-	// ROM + Cart RAM
+	// ROM
 	.ch0_addr   ( sdram_addr  ),
 	.ch0_wr     ( sdram_we ),
-	.ch0_din    ( sdram_di  ),
+	.ch0_din    ( ioctl_dout ),
 	.ch0_rd     ( sdram_oe ),
 	.ch0_dout   ( sdram_do   ),
-	.ch0_word   ( cart_download | savestate_ovr),
-	.ch0_busy   ( sdram_busy),
+	.ch0_word   ( cart_download ),
+	.ch0_busy   ( ),
 
-	// HPS Cart RAM Save/Load
-	.ch1_addr   ( { CARTRAM_BANK, 6'd0, save_addr, 1'b0 } ),
-	.ch1_wr     ( save_wr ),
-	.ch1_din    ( bk_data  ),
-	.ch1_rd     ( save_rd ),
-	.ch1_dout   ( save_dout ),
-	.ch1_word   ( 1'b1 ),
-	.ch1_busy   ( save_busy ),
+	.ch1_addr   ( 0 ),
+	.ch1_wr     ( 0 ),
+	.ch1_din    ( 0 ),
+	.ch1_rd     ( 0 ),
+	.ch1_word   ( 0 ),
+	.ch1_dout   (   ),
+	.ch1_busy   (   ),
 
 	.ch2_addr   ( 0 ),
 	.ch2_wr     ( 0 ),
@@ -381,24 +292,14 @@ sdram sdram
 	.refresh    ( sdram_pause_refresh )
 );
 
-wire dn_write;
-wire cart_ready;
-wire cram_rd, cram_wr, cram_bram_wr, is_cram_addr;
-wire [16:0] cram_addr;
-wire [15:0] Savestate_CRAM_Q;
-
-wire [7:0] ram_mask_file, cart_ram_size;
-wire isGBC_game, isSGB_game;
-wire cart_has_save, bram_save;
+wire [7:0] ram_mask_file;
+wire isGBC_game;
+wire cart_has_save;
 wire [31:0] RTC_timestampOut;
 wire [47:0] RTC_savedtimeOut;
 wire RTC_inuse;
 wire rumbling;
 wire [2:0] mapper_sel = status[41:39];
-wire [2:0] duck_mapper_sel = status[50:48];
-// The existing MegaDuck mapper path already handles MD1/MD2. Only MD0 needs
-// an explicit cart-side mode select.
-wire duck_md0_mode = megaduck && (duck_mapper_sel == 3'd1);
 
 assign joy0_rumble = {8'd0, ((rumbling & ~status[38]) ? 8'd128 : 8'd0)};
 
@@ -409,6 +310,14 @@ always @(posedge clk_sys) begin
 	ce_32k <= !ce_32k_div;
 end
 
+// FES: no savestates (upstream keeps them in DDRAM). What is left is the reset
+// value bus between gb and cart.
+wire [63:0] SaveStateBus_Din; 
+wire [9:0]  SaveStateBus_Adr; 
+wire        SaveStateBus_wren;
+wire        SaveStateBus_rst; 
+wire [63:0] SaveStateBus_Dout;
+
 cart_top cart (
 	.reset	     ( reset      ),
 
@@ -417,7 +326,6 @@ cart_top cart (
 	.ce_cpu2x    ( ce_cpu2x   ),
 	.speed       ( speed      ),
 	.megaduck    ( megaduck   ),
-	.duck_md0_mode ( duck_md0_mode ),
 	.mapper_sel  ( mapper_sel ),
 
 	.cart_addr   ( cart_addr  ),
@@ -435,21 +343,17 @@ cart_top cart (
 	.dn_write    ( dn_write    ),
 	.cart_ready  ( cart_ready  ),
 
-	.is_cram_addr( is_cram_addr),
 	.cram_rd     ( cram_rd     ),
 	.cram_wr     ( cram_wr     ),
-	.cram_bram_wr( cram_bram_wr ),
-	.cram_addr   ( cram_addr   ),
 
 	.cart_download ( cart_download ),
 
 	.ram_mask_file ( ram_mask_file ),
-	.ram_size      ( cart_ram_size ),
+	.ram_size      ( ),
 	.has_save      ( cart_has_save ),
-	.bram_save     ( bram_save   ),
 
 	.isGBC_game    ( isGBC_game    ),
-	.isSGB_game    ( isSGB_game    ),
+	.isSGB_game    ( ),
 
 	.ioctl_download ( ioctl_download ),
 	.ioctl_wr       ( ioctl_wr       ),
@@ -459,7 +363,7 @@ cart_top cart (
 
 	.bk_wr          ( bk_wr          ),
 	.bk_rtc_wr      ( bk_rtc_wr      ),
-	.bk_addr        ( bk_addr        ),
+	.bk_addr        ( {1'b0, bk_addr} ),
 	.bk_data        ( bk_data        ),
 	.bk_q           ( bk_q           ),
 	.img_size       ( img_size       ),
@@ -479,41 +383,20 @@ cart_top cart (
 	.SaveStateExt_wren( SaveStateBus_wren ),
 	.SaveStateExt_rst ( SaveStateBus_rst  ),
 	.SaveStateExt_Dout( SaveStateBus_Dout ),
-	.savestate_load   ( savestate_load    ),
-	.savestate_ovr    ( savestate_ovr     ),
+	.savestate_load   ( 1'b0              ), // FES: no savestates
 
-	.Savestate_CRAMAddr     ( Savestate_CRAMAddr      ),
-	.Savestate_CRAMRWrEn    ( Savestate_CRAMRWrEn     ),
-	.Savestate_CRAMWriteData( Savestate_CRAMWriteData ),
-	.Savestate_CRAM_Q       ( Savestate_CRAM_Q        ),
-	
 	.rumbling (rumbling)
 );
-
-reg [127:0] palette = 128'h828214517356305A5F1A3B4900000000;
-
-always @(posedge clk_sys) begin
-	if (palette_download & ioctl_wr) begin
-			palette[127:0] <= {palette[111:0], ioctl_dout[7:0], ioctl_dout[15:8]};
-	end
-end
 
 wire lcd_clkena;
 wire [14:0] lcd_data;
 wire [1:0] lcd_mode;
-wire [1:0] lcd_data_gb;
 wire lcd_on;
-wire lcd_vsync;
-
-wire DMA_on;
 
 assign AUDIO_S = 1;
 
-wire reset = (RESET | status[0] | buttons[1] | cart_download | boot_download | bk_loading);
-wire speed;
-reg megaduck = 0;
+assign reset = (RESET | status[0] | buttons[1] | cart_download | bk_loading);
 
-reg isGBC = 0;
 always @(posedge clk_sys) if(reset) begin
 	if (cart_download)
 		megaduck <= sys_megaduck;
@@ -535,18 +418,18 @@ gb gb (
 	.reset	    ( reset      ),
 	
 	.clk_sys     ( clk_sys    ),
+	.clk_mem     ( clk_ram    ),   // FES
 	.ce          ( ce_cpu     ),   // the whole gameboy runs on 4mhnz
 	.ce_n        ( ce_cpu_n   ),   // 4MHz falling edge clock enable
 	.ce_2x       ( ce_cpu2x   ),   // ~8MHz in dualspeed mode (GBC)
 	
 	.isGBC       ( isGBC      ),
-    .real_cgb_boot ( using_real_cgb_bios ),  
-	.isSGB       ( |sgb_en & ~isGBC ),
+	.isSGB       ( 1'b0       ),   // FES: no Super Game Boy
 	.megaduck    ( megaduck   ),
 	.extra_spr_en( status[44] ),
 
 	.joy_p54     ( joy_p54     ),
-	.joy_din     ( joy_do_sgb  ),
+	.joy_din     ( joy_do      ),
 
 	// interface to the "external" game cartridge
 	.ext_bus_addr( cart_addr  ),
@@ -561,15 +444,8 @@ gb gb (
 
 	.sdram_rd    ( sdram_rd   ),
 
-	.boot_gba_en    ( boot_gba_available && status[37] ),
-	.fast_boot_en   ( fastboot_available && status[42] ),
-
-	.cgb_boot_download ( cgb_boot_download ),
-	.dmg_boot_download ( dmg_boot_download ),
-	.sgb_boot_download ( sgb_boot_download ),
-	.ioctl_wr       ( ioctl_wr       ),
-	.ioctl_addr     ( ioctl_addr     ),
-	.ioctl_dout     ( ioctl_dout     ),
+	.boot_gba_en    ( status[37] ),
+	.fast_boot_en   ( status[42] ),
 
 	// audio
 	.audio_l 	 ( GB_AUDIO_L ),
@@ -579,10 +455,10 @@ gb gb (
 	// interface to the lcd
 	.lcd_clkena  ( lcd_clkena ),
 	.lcd_data    ( lcd_data   ),
-	.lcd_data_gb ( lcd_data_gb ),
+	.lcd_data_gb ( ),
 	.lcd_mode    ( lcd_mode   ),
 	.lcd_on      ( lcd_on     ),
-	.lcd_vsync   ( lcd_vsync  ),
+	.lcd_vsync   ( ),
 	
 	.speed       ( speed      ),
 	.DMA_on      ( DMA_on    ),
@@ -594,237 +470,94 @@ gb gb (
 	.serial_clk_out(ser_clk_out),
 	.serial_data_out(ser_data_out),
 	
-	// Palette download will disable cheats option (HPS doesn't distinguish downloads),
-	// so clear the cheats and disable second option (chheats enable/disable)
-	.gg_reset((code_download && ioctl_wr && !ioctl_addr) | cart_download | palette_download),
+	.gg_reset((code_download && ioctl_wr && !ioctl_addr) | cart_download),
 	.gg_en(~status[17]),
 	.gg_code(gg_code),
 	.gg_available(gg_available),
 	
-	// savestates
-	.increaseSSHeaderCount (!status[31]),
-	.cart_ram_size   (cart_ram_size),
-	.save_state      (ss_save),
-	.load_state      (ss_load),
-	.savestate_number(ss_slot),
-	.sleep_savestate (sleep_savestate),
-	.savestate_ovr   (savestate_ovr),
-	
+	// FES: no savestates; the cartridge shares the reset value bus
 	.SaveStateExt_Din (SaveStateBus_Din),
 	.SaveStateExt_Adr (SaveStateBus_Adr),
 	.SaveStateExt_wren(SaveStateBus_wren),
 	.SaveStateExt_rst (SaveStateBus_rst),
-	.SaveStateExt_Dout(SaveStateBus_Dout),
-	.SaveStateExt_load(savestate_load),
-	
-	.Savestate_CRAMAddr     (Savestate_CRAMAddr),
-	.Savestate_CRAMRdEn     (Savestate_CRAMRdEn),
-	.Savestate_CRAMRWrEn    (Savestate_CRAMRWrEn),
-	.Savestate_CRAMWriteData(Savestate_CRAMWriteData),
-	.Savestate_CRAMReadData (Savestate_CRAMReadData),
-	
-	.SAVE_out_Din(ss_din),            // data read from savestate
-	.SAVE_out_Dout(ss_dout),          // data written to savestate
-	.SAVE_out_Adr(ss_addr),           // all addresses are DWORD addresses!
-	.SAVE_out_rnw(ss_rnw),            // read = 1, write = 0
-	.SAVE_out_ena(ss_req),            // one cycle high for each action
-	.SAVE_out_be(ss_be),            
-	.SAVE_out_done(ss_ack),            // should be one cycle high when write is done or read value is valid
-	
-	.savestate_sdram_busy(sdram_busy),
-
-	.rewind_on(status[27]),
-	.rewind_active(status[27] & joystick_0[10])
+	.SaveStateExt_Dout(SaveStateBus_Dout)
 );
 
 assign AUDIO_L = (fast_forward && status[25]) ? 16'd0 : GB_AUDIO_L;
 assign AUDIO_R = (fast_forward && status[25]) ? 16'd0 : GB_AUDIO_R;
 
-// the lcd to vga converter
-wire [7:0] R,G,B;
-wire video_hs, video_vs;
-wire HBlank, VBlank;
-wire ce_pix;
-wire [8:0] h_cnt, v_cnt;
-wire [1:0] tint = status[2:1];
-wire h_end;
-
-lcd lcd
+// FES: our own LCD stage in place of upstream's lcd.v (which has no licence).
+// FES scales and places the picture itself, so there is no video_mixer or
+// video_freak either.
+fes_lcd lcd
 (
-	// serial interface
-	.clk_sys( clk_sys    ),
-	.ce     ( ce_cpu         ),
+	.clk_sys     ( clk_sys    ),
+	.ce          ( ce_cpu     ),
+	.lcd_on      ( lcd_on     ),
+	.lcd_clkena  ( lcd_clkena ),
+	.lcd_data    ( lcd_data   ),
+	.lcd_mode    ( lcd_mode   ),
 
-	.lcd_clkena ( sgb_lcd_clkena ),
-	.data   ( sgb_lcd_data   ),
-	.mode   ( sgb_lcd_mode   ),  // used to detect begin of new lines and frames
-	.on     ( sgb_lcd_on     ),
-	.lcd_vs ( sgb_lcd_vsync  ),
-	.shadow ( status[36]     ),
+	.isGBC       ( isGBC      ),
+	.paused      ( paused     ),
+	.fast        ( fast_forward ),
 
-	.isGBC  ( isGBC      ),
+	.palette     ( status[2:1] ),
+	.invert      ( status[12] ),
+	.frame_blend ( status[16] ),
+	.raw_colors  ( gbc_raw_colors ),
 
-	.tint   ( |tint       ),
-	.inv    ( status[12]  ),
-	.double_buffer( status[5]),
-	.frame_blend( status[16] ),
-	.originalcolors( gbc_raw_colors ),
-	.analog_wide ( status[34] ),
-
-	// Palettes
-	.pal1   (palette[127:104]),
-	.pal2   (palette[103:80]),
-	.pal3   (palette[79:56]),
-	.pal4   (palette[55:32]),
-
-	.lut_download (cgb_lut_download),
-	.ioctl_wr     (ioctl_wr),
-	.ioctl_addr   (ioctl_addr),
-	.ioctl_dout   (ioctl_dout),
-
-	.sgb_border_pix ( sgb_border_pix),
-	.sgb_pal_en     ( sgb_pal_en ),
-	.sgb_en         ( sgb_border_en ),
-	.sgb_freeze     ( sgb_lcd_freeze),
-
-	.clk_vid( CLK_VIDEO  ),
-	.hs     ( video_hs   ),
-	.vs     ( video_vs   ),
-	.hbl    ( HBlank     ),
-	.vbl    ( VBlank     ),
-	.r      ( R          ),
-	.g      ( G          ),
-	.b      ( B          ),
-	.ce_pix ( ce_pix     ),
-	.h_cnt  ( h_cnt      ),
-	.v_cnt  ( v_cnt      ),
-	.h_end  ( h_end      )
+	.ce_pix      ( CE_PIXEL   ),
+	.r           ( VGA_R      ),
+	.g           ( VGA_G      ),
+	.b           ( VGA_B      ),
+	.de          ( VGA_DE     ),
+	.hs          ( VGA_HS     ),
+	.vs          ( VGA_VS     )
 );
-
-wire [1:0] joy_p54;
-wire [3:0] joy_do_sgb;
-wire [14:0] sgb_lcd_data;
-wire [15:0] sgb_border_pix;
-wire sgb_lcd_clkena, sgb_lcd_on, sgb_lcd_vsync, sgb_lcd_freeze;
-wire [1:0] sgb_lcd_mode;
-wire sgb_pal_en;
-wire [1:0] sgb_en = status[24:23];
-wire sgb_border_en = sgb_en[1];
-
-sgb sgb (
-	.reset       ( reset       ),
-	.clk_sys     ( clk_sys     ),
-	.ce          ( ce_cpu      ),
-
-	.clk_vid     ( CLK_VIDEO   ),
-	.ce_pix      ( ce_pix      ),
-
-	.joystick_0  ( joystick_0  ),
-	.joystick_1  ( joystick_1  ),
-	.joystick_2  ( joystick_2  ),
-	.joystick_3  ( joystick_3  ),
-	.joy_p54     ( joy_p54     ),
-	.joy_do      ( joy_do_sgb  ),
-
-	.sgb_en      ( |sgb_en & isSGB_game & (~isGBC | status[35]) ),
-	.tint        ( tint[1]     ),
-	.isGBC_game  ( isGBC & isGBC_game ),
-
-	.lcd_on      ( lcd_on      ),
-	.lcd_clkena  ( lcd_clkena  ),
-	.lcd_data    ( lcd_data    ),
-	.lcd_data_gb ( lcd_data_gb ),
-	.lcd_mode    ( lcd_mode    ),
-	.lcd_vsync   ( lcd_vsync   ),
-
-	.h_cnt       ( h_cnt      ),
-	.v_cnt       ( v_cnt      ),
-	.h_end       ( h_end      ),
-
-	.border_download (sgb_border_download),
-	.ioctl_wr        (ioctl_wr),
-	.ioctl_addr      (ioctl_addr),
-	.ioctl_dout      (ioctl_dout),
-
-	.sgb_border_pix  ( sgb_border_pix  ),
-	.sgb_pal_en      ( sgb_pal_en      ),
-	.sgb_lcd_data    ( sgb_lcd_data    ),
-	.sgb_lcd_on      ( sgb_lcd_on      ),
-	.sgb_lcd_freeze  ( sgb_lcd_freeze  ),
-	.sgb_lcd_clkena  ( sgb_lcd_clkena  ),
-	.sgb_lcd_mode    ( sgb_lcd_mode    ),
-	.sgb_lcd_vsync   ( sgb_lcd_vsync   )
-);
-
-reg HSync, VSync;
-always @(posedge CLK_VIDEO) begin
-	if(ce_pix) begin
-		HSync <= video_hs;
-		if(~HSync & video_hs) VSync <= video_vs;
-	end
-end
 
 assign VGA_F1 = 0;
-assign VGA_SL = sl[1:0];
+assign VGA_SL = 0;
 
-wire [2:0] scale = status[20:18];
-wire [2:0] sl = scale ? scale - 1'd1 : 3'd0;
-wire       scandoubler = (scale || forced_scandoubler);
+assign VIDEO_ARX = status[3] ? 13'd0 : 13'd10;
+assign VIDEO_ARY = status[3] ? 13'd0 : 13'd9;
 
-video_mixer #(.LINE_LENGTH(200), .GAMMA(1)) video_mixer
+// FES: the joypad matrix was in sgb.v
+fes_joypad joypad
 (
-	.*,
-	.freeze_sync(),
-	.hq2x(scale==1)
-);
-
-wire [1:0] ar = status[4:3];
-video_freak video_freak
-(
-	.*,
-	.VGA_DE_IN(VGA_DE),
-	.VGA_DE(),
-
-	.ARX((!ar) ? (sgb_border_en ? 12'd16 : 12'd10) : (ar - 1'd1)),
-	.ARY((!ar) ? (sgb_border_en ? 12'd14 : 12'd9 ) : 12'd0),
-	.CROP_SIZE(0),
-	.CROP_OFF(0),
-	.SCALE(status[22:21])
+	.clk_sys  ( clk_sys ),
+	.joystick ( joystick_0[7:0] ),
+	.p54      ( joy_p54 ),
+	.p1       ( joy_do  )
 );
 
 //////////////////////////////// CE ////////////////////////////////////
 
-
-wire ce_cpu, ce_cpu_n, ce_cpu2x;
 wire cart_act = cart_wr | cart_rd;
 
 wire fastforward = joystick_0[8] && !ioctl_download && !OSD_STATUS;
 
-wire sleep_savestate, savestate_ovr;
-
-reg paused;
 always_ff @(posedge clk_sys) begin
-   paused <= sleep_savestate | (status[26] && OSD_STATUS && !ioctl_download && !reset && ~status[27]); // no pause when downloading rom, resetting or rewind capture is on
+   paused <= (status[26] && OSD_STATUS && !ioctl_download && !reset); // no pause when downloading rom or resetting
 end
 
-speedcontrol speedcontrol
+// FES: our own, as upstream's speedcontrol.vhd has no licence
+fes_speed speedcontrol
 (
 	.clk_sys     (clk_sys),
 	.pause       (paused),
 	.speedup     (fast_forward),
 	.cart_act    (cart_act),
-	.save_act    (bk_state),
 	.DMA_on      (DMA_on),
+	.idle        (reset),
 	.ce          (ce_cpu),
 	.ce_n        (ce_cpu_n),
 	.ce_2x       (ce_cpu2x),
-	.refresh     (sdram_pause_refresh),
-	.ff_on       ()
+	.refresh     (sdram_pause_refresh)
 );
 
 ///////////////////////////// Fast Forward Latch /////////////////////////////////
 
-reg fast_forward;
 reg ff_latch;
 
 always @(posedge clk_sys) begin : ffwd
@@ -854,75 +587,9 @@ always @(posedge clk_sys) begin : ffwd
 	fast_forward <= (fastforward | ff_latch);
 end
 
-///////////////////////////// savestates /////////////////////////////////
-
-wire [63:0] SaveStateBus_Din; 
-wire [9:0]  SaveStateBus_Adr; 
-wire        SaveStateBus_wren;
-wire        SaveStateBus_rst; 
-wire [63:0] SaveStateBus_Dout;
-wire        savestate_load;
-
-wire [19:0] Savestate_CRAMAddr;     
-wire        Savestate_CRAMRdEn;
-wire        Savestate_CRAMRWrEn;    
-wire [15:0] Savestate_CRAMWriteData;
-wire [15:0] Savestate_CRAMReadData;
-	
-wire [63:0] ss_dout, ss_din;
-wire [27:2] ss_addr;
-wire  [7:0] ss_be;
-wire        ss_rnw, ss_req, ss_ack;
-
-assign DDRAM_CLK = clk_sys;
-ddram ddram
-(
-	.*,
-
-	.ch1_addr({ss_addr, 1'b0}),
-	.ch1_din(ss_din),
-	.ch1_dout(ss_dout),
-	.ch1_req(ss_req),
-	.ch1_rnw(ss_rnw),
-	.ch1_be(ss_be),
-	.ch1_ready(ss_ack)
-);
-
-// saving with keyboard/OSD/gamepad
-wire [1:0] ss_slot;
-wire [7:0] ss_info;
-wire ss_save, ss_load, ss_info_req;
-wire statusUpdate;
-
-savestate_ui savestate_ui
-(
-	.clk            (clk_sys       ),
-	.ps2_key        (ps2_key[10:0] ),
-	.allow_ss       (cart_ready    ),
-	.joySS          (joy0_unmod[9] ),
-	.joyRight       (joy0_unmod[0] ),
-	.joyLeft        (joy0_unmod[1] ),
-	.joyDown        (joy0_unmod[2] ),
-	.joyUp          (joy0_unmod[3] ),
-	.joyStart       (joy0_unmod[7] ),
-	.joyRewind      (joy0_unmod[10]),
-	.rewindEnable   (status[27]    ), 
-	.status_slot    (status[33:32] ),
-	.OSD_saveload   (status[29:28] ),
-	.ss_save        (ss_save       ),
-	.ss_load        (ss_load       ),
-	.ss_info_req    (ss_info_req   ),
-	.ss_info        (ss_info       ),
-	.statusUpdate   (statusUpdate  ),
-	.selected_slot  (ss_slot       )
-);
-defparam savestate_ui.INFO_TIMEOUT_BITS = 27;
-
 ///////////////////////////// CHEATS //////////////////////////////////
 // Code loading for WIDE IO (16 bit)
-reg [128:0] gg_code;
-wire        gg_available;
-wire        code_download = &filetype;
+assign code_download = &filetype;
 
 // Code layout:
 // {clock bit, code flags,     32'b address, 32'b compare, 32'b replace}
@@ -958,65 +625,14 @@ assign USER_OUT[4] = 1'b1;
 assign USER_OUT[5] = 1'b1;
 assign USER_OUT[6] = 1'b1;
 
-wire sc_int_clock_out;
-wire ser_data_in;
-wire ser_data_out;
-wire ser_clk_in;
-wire ser_clk_out;
-wire workboy_ena = status[45];
-wire ig_kb_ena   = status[46];
-wire duck_laptop_ena = status[47] & megaduck;
-wire serial_ena  = status[6] & ~workboy_ena & ~ig_kb_ena & ~duck_laptop_ena;
-wire workboy_data_out;
-wire ig_kb_data_out;
-wire duck_laptop_data_out;
-wire duck_laptop_clk_out;
+// FES: no WorkBoy, iG keyboard or MegaDuck laptop on the link port
+wire serial_ena  = status[6];
 
-workboy workboy
-(
-	.clk_sys(clk_sys),
-	.reset(reset | ~workboy_ena),
-	.ps2_key(ps2_key),
-	.rtc_bcd(RTC_bcd),
-	.serial_clk_in(ser_clk_out),
-	.serial_data_in(ser_data_out),
-	.serial_data_out(workboy_data_out)
-);
-
-ig_kb ig_kb
-(
-	.clk_sys(clk_sys),
-	.reset(reset | ~ig_kb_ena),
-	.ps2_key(ps2_key),
-	.ps2_mouse(ps2_mouse),
-	.serial_clk_in(ser_clk_out),
-	.serial_data_out(ig_kb_data_out)
-);
-
-megaduck_laptop megaduck_laptop
-(
-	.clk_sys(clk_sys),
-	.reset(reset | ~duck_laptop_ena),
-	.ce_32k(ce_32k),
-	.ps2_key(ps2_key),
-	.rtc_bcd(RTC_bcd),
-	.serial_clk_in(ser_clk_out),
-	.serial_data_in(ser_data_out),
-	.serial_clk_out(duck_laptop_clk_out),
-	.serial_data_out(duck_laptop_data_out)
-);
-
-assign ser_data_in = duck_laptop_ena ? duck_laptop_data_out :
-                     ig_kb_ena   ? ig_kb_data_out   :
-                     workboy_ena ? workboy_data_out  :
-                     serial_ena  ? USER_IN[2]        : 1'b1;
+assign ser_data_in = serial_ena ? USER_IN[2] : 1'b1;
 assign USER_OUT[1] = serial_ena ? ser_data_out : 1'b1;
 
-assign ser_clk_in = duck_laptop_ena ? duck_laptop_clk_out :
-                    serial_ena ? USER_IN[0] : 1'b1;
+assign ser_clk_in = serial_ena ? USER_IN[0] : 1'b1;
 assign USER_OUT[0] = (serial_ena & sc_int_clock_out) ? ser_clk_out : 1'b1;
-
-
 
 /////////////////////////  BRAM SAVE/LOAD  /////////////////////////////
 
@@ -1029,8 +645,7 @@ wire downloading = cart_download;
 reg  bk_ena          = 0;
 reg  new_load        = 0;
 reg  old_downloading = 0;
-reg  sav_pending     = 0;
-wire sav_supported   = cart_has_save && bk_ena;
+assign sav_supported = cart_has_save && bk_ena;
 
 always @(posedge clk_sys) begin
 	old_downloading <= downloading;
@@ -1044,20 +659,19 @@ always @(posedge clk_sys) begin
 	else if (bk_state)
 		new_load <= 1'b0;
 
-	if ((cram_wr | cram_bram_wr) & ~OSD_STATUS & sav_supported)
+	if (cram_wr & ~OSD_STATUS & sav_supported)
 		sav_pending <= 1'b1;
 	else if (bk_state)
 		sav_pending <= 1'b0;
 end
 
+// FES: module level, as Quartus Pro applies a block variable's initial value on every clock.
+reg old_load = 0, old_save = 0, old_ack;
 wire bk_load    = status[9] | new_load;
 wire bk_save    = status[10] | (sav_pending & OSD_STATUS & status[13]);
-reg  bk_loading = 0;
-reg  bk_state   = 0;
 
 
 always @(posedge clk_sys) begin
-	reg old_load = 0, old_save = 0, old_ack;
 
 	old_load <= bk_load;
 	old_save <= bk_save;
@@ -1098,48 +712,17 @@ always @(posedge clk_sys) begin
 	end
 end
 
-wire [15:0] bk_addr = {sd_lba[7:0],sd_buff_addr};
+assign bk_addr = {sd_lba[7:0],sd_buff_addr};
 wire bk_addr_end = (sd_lba[7:0] > ram_mask_file);
-wire bk_wr = bk_addr_end ? 1'b0 : sd_buff_wr & sd_ack; // only restore data amount of saveram, don't save on RTC data
-wire bk_rtc_wr = bk_addr_end & sd_buff_wr & sd_ack;
-wire [15:0] bk_data = sd_buff_dout;
-wire [15:0] bk_q;
-assign sd_buff_din = (sd_lba[7:0] <= ram_mask_file) ? ( bram_save ? bk_q : save_dout ) :  // normal saveram data or RTC data
+assign bk_wr = bk_addr_end ? 1'b0 : sd_buff_wr & sd_ack; // only restore data amount of saveram, don't save on RTC data
+assign bk_rtc_wr = bk_addr_end & sd_buff_wr & sd_ack;
+assign bk_data = sd_buff_dout;
+assign sd_buff_din = (sd_lba[7:0] <= ram_mask_file) ? bk_q :  // normal saveram data or RTC data
 					 (sd_buff_addr == 8'd0) ? RTC_timestampOut[15:0]  :
 					 (sd_buff_addr == 8'd1) ? RTC_timestampOut[31:16] :
 					 (sd_buff_addr == 8'd2) ? RTC_savedtimeOut[15:0]  :
 					 (sd_buff_addr == 8'd3) ? RTC_savedtimeOut[31:16] :
 					 (sd_buff_addr == 8'd4) ? RTC_savedtimeOut[47:32] :
 					 16'hFFFF;
-
-
-wire save_busy;
-reg save_rd, save_wr;
-reg save_wait;
-reg [15:0] save_addr;
-
-always @(posedge clk_sys) begin
-
-	if(~save_busy & ~save_rd & ~save_wr) save_wait <= 0;
-
-	if(~bk_state) begin
-		save_addr <= '1;
-		save_wait <= 0;
-	end else if(sd_ack & ~save_busy) begin
-		if( ~bk_loading & ~bk_addr_end & (save_addr != bk_addr) ) begin
-			save_rd <= 1;
-			save_addr <= bk_addr;
-			save_wait <= 1;
-		end
-		if( bk_loading & ~bk_addr_end & sd_buff_wr ) begin
-			save_wr <= 1;
-			save_addr <= bk_addr;
-			save_wait <= 1;
-		end
-	end
-	if(~bk_state | save_busy) {save_rd, save_wr} <= 0;
-end
-
-
 
 endmodule
