@@ -34,7 +34,9 @@ repositories. This port took SGB_MiSTer's and fitted them to the rest:
   upstream has it in SDRAM. The SDRAM then holds only the ROM. The RAM starts
   at FF for each cartridge loaded.
 - `hdma.v` has a new copy engine for this `gb.v`, which works on the edges of
-  the CPU's bus clock and stops the CPU by `hdma_rd` alone.
+  the CPU's bus clock and stops the CPU by `hdma_rd` alone. H-blank DMA does
+  not look for H-blank in HALT, as on the real machine: a line that passes in
+  HALT gets no block, where upstream copies one as the CPU wakes.
 - `megaswizzle.sv` gains the MegaDuck's sound register differences (swapped
   halves, NR32's volume order, NR33 and NR34 swapped), from GBDK-2020's
   MegaDuck `hardware.h`.

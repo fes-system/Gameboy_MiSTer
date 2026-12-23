@@ -337,7 +337,8 @@ always @(posedge clk_sys) begin
 	else if (ce_2x) cpu_phi_d <= cpu_phi;
 end
 
-wire cpu_phi_r_ce = ce_2x & cpu_halt_n & (cpu_speed ? (phi_clk_div[1:0] == 2'd3) : (phi_clk_div == 3'd7) );
+wire cpu_cycle_ce = ce_2x & (cpu_speed ? (phi_clk_div[1:0] == 2'd3) : (phi_clk_div == 3'd7) ); // FES: runs on in HALT, for HDMA
+wire cpu_phi_r_ce = cpu_cycle_ce & cpu_halt_n;
 //wire cpu_phi_f_ce = ce_2x & cpu_halt_n & (cpu_speed ? (phi_clk_div[1:0] == 2'd1) : (phi_clk_div == 3'd3) );
 // There is an issue with falling edge missing when going out of Halt with the current CPU so do it another way.
 wire cpu_phi_f_ce = ce_2x & cpu_phi_d & ~cpu_phi;
@@ -833,8 +834,9 @@ hdma hdma(
 	.dout			       ( hdma_do       ),
 	.din               ( cpu_do        ),
 
-	.cpu_phi_r_ce      ( cpu_phi_r_ce  ),
+	.cpu_cycle_ce      ( cpu_cycle_ce  ),
 	.hdma_phi_r_ce     ( hdma_phi_r_ce ),
+	.cpu_halt_n        ( cpu_halt_n    ),
 
 	.lcd_mode          ( lcd_mode      ),
 	

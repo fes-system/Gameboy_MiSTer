@@ -15,10 +15,11 @@ module hdma(
 	output [7:0] dout,
 	input  [7:0] din,
 	
-	// FES: PHI's rising edge, where a CPU bus cycle starts, while the CPU runs,
-	// and that of the 2 MHz copy clock
-	input        cpu_phi_r_ce,
+	// FES: where a CPU bus cycle starts, also in HALT, and the rising edge of the
+	// 2 MHz copy clock
+	input        cpu_cycle_ce,
 	input        hdma_phi_r_ce,
+	input        cpu_halt_n,
 
 	input [1:0] lcd_mode, 
 	
@@ -54,12 +55,20 @@ assign hdma_target_addr = { 3'b100,hdma_target, byte_cnt };
 // preparation, and gives it back at the end of a block of 16 bytes (H-blank
 // DMA) or of the last one (general DMA). The CPU's bus clock runs on, so the
 // CPU resumes where it was in its own cycle.
-reg       block_due;   // H-blank DMA: this line's block is still to do
+//
+// H-blank DMA looks for the start of H-blank once per CPU bus cycle, and stops
+// looking in HALT. So a line whose H-blank passes in HALT gets no block, and a
+// CPU that wakes in H-blank gets one only if it went into HALT outside it. The
+// first cycle of HALT still counts: a block due there waits for the CPU to wake.
+reg       block_due;   // H-blank DMA: a block waits for the CPU's next bus cycle
+reg       old_hblank;  // at the last look
+reg       old_halt_n;
 reg [1:0] prepare;     // 2 MHz cycles left before the first byte
-reg [1:0] old_mode;
 
 wire      copying = hdma_rd & (prepare == 0);
-wire      hblank_start = (lcd_mode == 2'b00) && (old_mode != 2'b00);
+wire      hblank  = (lcd_mode == 2'b00);
+wire      looking = cpu_halt_n | old_halt_n;
+wire      start   = ~hdma_mode | block_due | (looking & hblank & ~old_hblank);
 
 always @(posedge clk) begin
 	if(reset) begin
@@ -71,18 +80,19 @@ always @(posedge clk) begin
 		hdma_length  <= 8'd0;
 		byte_cnt     <= 4'd0;
 		block_due    <= 1'b0;
+		old_hblank   <= 1'b0;
+		old_halt_n   <= 1'b1;
 		prepare      <= 2'd0;
-		old_mode     <= 2'd0;
 	end
 	else begin
-		old_mode <= lcd_mode;
-		if (hblank_start) block_due <= 1'b1;
-		if (lcd_mode == 2'b11) block_due <= 1'b0; // too late for this line (the CPU was halted)
-
-		if (hdma_enabled & ~hdma_rd & cpu_phi_r_ce & (~hdma_mode | block_due)) begin
-			hdma_rd   <= 1'b1;
-			prepare   <= speed ? 2'd1 : 2'd2;
-			block_due <= 1'b0;
+		if (cpu_cycle_ce) begin
+			old_halt_n <= cpu_halt_n;
+			if (looking) old_hblank <= hblank;
+			if (hdma_enabled & ~hdma_rd & start) begin
+				hdma_rd   <= cpu_halt_n;
+				block_due <= ~cpu_halt_n;
+				prepare   <= speed ? 2'd1 : 2'd2;
+			end
 		end
 
 		if (hdma_rd & hdma_phi_r_ce) begin
@@ -115,7 +125,7 @@ always @(posedge clk) begin
 								hdma_enabled <= 1'b1;
 								hdma_mode <= din[7];
 								byte_cnt <= 4'd0;
-								block_due <= (lcd_mode == 2'b00); // the first block at once in H-blank, or with the LCD off
+								block_due <= hblank; // the first block at once in H-blank, or with the LCD off
 							end
 						end
 				default: ;
