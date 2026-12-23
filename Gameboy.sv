@@ -60,9 +60,9 @@ assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 
-// FES: no DDRAM: only the savestates used it
-assign DDRAM_CLK = clk_sys;
-assign {DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_RD, DDRAM_DIN, DDRAM_BE, DDRAM_WE} = '0;
+// FES: no DDRAM: only the savestates used it. The clock is tied off too, which
+// tells the shell's constraints that the port is unused.
+assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_RD, DDRAM_DIN, DDRAM_BE, DDRAM_WE} = '0;
 
 assign LED_USER  = ioctl_download | sav_pending;
 assign LED_DISK  = 0;

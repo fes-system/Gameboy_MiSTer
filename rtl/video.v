@@ -99,7 +99,8 @@ wire [63:0] SS_Video2_BACK;
 wire [63:0] SS_Video3;
 wire [63:0] SS_Video3_BACK;
 
-eReg_SavestateV #(0,  9, 60, 0, 64'h0000000000000000) iREG_SAVESTATE_Video1 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 0], SS_Video1_BACK, SS_Video1);  
+// FES: 62, not 60: the register feeds the reset values of bits 61 and 62 too
+eReg_SavestateV #(0,  9, 62, 0, 64'h0000000000000000) iREG_SAVESTATE_Video1 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 0], SS_Video1_BACK, SS_Video1);  
 eReg_SavestateV #(0, 10, 63, 0, 64'h00000000FFFFFC00) iREG_SAVESTATE_Video2 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 1], SS_Video2_BACK, SS_Video2);  
 eReg_SavestateV #(0, 27, 63, 0, 64'h0000000000000000) iREG_SAVESTATE_Video3 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[18], SS_Video3_BACK, SS_Video3);  
 
@@ -224,6 +225,7 @@ integer i;
 // --------------------------------------------------------------------
 
 assign SS_Video1_BACK[    0] = dma_active;
+assign SS_Video1_BACK[ 2: 1] = 2'b00; // FES: unused, but driven
 assign SS_Video1_BACK[10: 3] = dma_cnt;
 assign SS_Video1_BACK[   61] = dma_written;
 assign SS_Video1_BACK[   62] = dma_trigger;

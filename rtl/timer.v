@@ -69,6 +69,7 @@ reg [4:0] tima_overflow_buffer;
 	assign SS_Timer_BACK[28:26] = tac;
 	assign SS_Timer_BACK[38] 	= clk_tac_r;
 	assign SS_Timer_BACK[46:42]	= tima_overflow_buffer;
+	assign {SS_Timer_BACK[41:39], SS_Timer_BACK[29], SS_Timer_BACK[9:8]} = 6'd0; // FES: unused, but driven
 
 	assign div = clk_div[15:8];
 

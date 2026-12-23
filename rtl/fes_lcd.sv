@@ -101,7 +101,7 @@ reg        in_vblank  = 1;
 reg        first      = 1;  // the first frame since the LCD was switched on
 reg        was_off    = 1;
 reg  [1:0] old_mode   = 0;
-reg        line1      = 0;  // the video unit starts line 1
+reg        line1_tog  = 0;  // turns when the video unit starts line 1
 reg        last_bank  = 0;  // the last whole frame
 reg        last_valid = 0;
 
@@ -114,7 +114,6 @@ wire        wr_ena  = lcd_clkena & lcd_on & (wr_y < HEIGHT) & (wr_x < WIDTH);
 wire [14:0] wr_addr = line_addr + wr_x;
 
 always @(posedge clk_sys) begin
-	line1 <= 0;
 	if (white) last_valid <= 0;
 
 	if (ce) begin
@@ -127,7 +126,7 @@ always @(posedge clk_sys) begin
 			wr_x      <= 0;
 			wr_y      <= wr_y + 1'd1;
 			line_addr <= line_addr + 15'(WIDTH);
-			line1     <= (wr_y == 0);
+			if (wr_y == 0) line1_tog <= ~line1_tog;
 		end
 
 		if (!lcd_on) begin
@@ -164,10 +163,12 @@ wire tick = &div;
 
 reg [8:0] h = 0;
 reg [8:0] v = 0;
+reg       line1_old  = 0;
 reg       line1_seen = 0;
 reg [1:0] off_frames = 2'd2; // raster frames without a picture to show, up to 2
 reg       blend      = 0;
 
+wire line1   = line1_tog ^ line1_old;
 wire waiting = (v >= OWN_LINES);
 wire follow  = lcd_on & ~paused & ~fast;
 wire eol     = (h == LINE_DOTS - 1);
@@ -180,6 +181,7 @@ wire show_new  = lcd_on & ~first & (in_vblank | ((wr_y != 0) & ~paused));
 wire show_last = last_valid & ((lcd_on & ~first) | (isGBC & (off_frames < 2)));
 
 always @(posedge clk_sys) begin
+	line1_old <= line1_tog;
 	if (!waiting)   line1_seen <= 0;
 	else if (line1) line1_seen <= 1;
 
