@@ -21,8 +21,10 @@ are not compiled here and were deleted from this branch:
 | `rtl/dpram.vhd`, `rtl/spram.vhd` | `rtl/fes_ram.sv`, inferred block RAMs |
 | `rtl/ig_kb.sv`, `rtl/workboy.sv`, `rtl/megaduck_laptop.sv` | none: no keyboard accessories or MegaDuck laptop |
 
-The replacements were written from the Game Boy's published documentation and
-the way the core uses them, without reading upstream's files.
+The LCD stage, the clock enables and the joypad matrix were written from the
+Game Boy's published documentation and the way the core uses them, without
+reading upstream's files. `dpram.vhd` was only a wrapper around Altera's
+`altsyncram`.
 
 `rtl/cart.v`, `rtl/hdma.v`, `rtl/megaswizzle.sv`, `rtl/reg_savestates.vhd` and
 `mappers.v`, `megaduck.v` and `tama.v` in `rtl/mappers/` differ between the two
