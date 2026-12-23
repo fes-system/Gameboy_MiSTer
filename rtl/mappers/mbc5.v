@@ -30,6 +30,10 @@ module mbc5 (
 	output       rumbling
 );
 
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg [8:0] mbc_rom_bank_reg;
+reg [3:0] mbc_ram_bank_reg;
+
 wire [22:0] mbc_addr;
 wire ram_enabled;
 wire [7:0] cram_do;
@@ -56,8 +60,6 @@ wire [8:0] mbc5_rom_bank = mbc_rom_bank & rom_mask;  //480
 
 // --------------------- CPU register interface ------------------
 
-reg [8:0] mbc_rom_bank_reg;
-reg [3:0] mbc_ram_bank_reg;
 reg mbc_ram_enable;
 
 assign savestate_back[ 8: 0] = mbc_rom_bank_reg;

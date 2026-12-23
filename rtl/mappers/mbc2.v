@@ -28,6 +28,9 @@ module mbc2 (
 	inout        has_battery_b
 );
 
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg [3:0] mbc_rom_bank_reg;
+
 wire [22:0] mbc_addr;
 wire [7:0] cram_do;
 wire [16:0] cram_addr;
@@ -51,7 +54,6 @@ wire [3:0] mbc2_rom_bank = mbc_rom_bank & rom_mask[3:0];  //16
 
 // --------------------- CPU register interface ------------------
 
-reg [3:0] mbc_rom_bank_reg;
 reg mbc_ram_enable;
 
 assign savestate_back[ 3: 0] = mbc_rom_bank_reg;
