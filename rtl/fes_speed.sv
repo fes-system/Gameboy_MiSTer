@@ -27,10 +27,11 @@
 // clk_sys is 33.55 MHz, eight clocks per dot of the 4.19 MHz Game Boy. A dot
 // has two halves: ce and ce_2x open the first, ce_n and ce_2x the second.
 //
-//   normal                          4 clocks a half
-//   fast forward, bus quiet         1 clock a half  (four times the speed)
-//   fast forward, cartridge or DMA  2 clocks a half (twice the speed), which
-//                                   leaves the SDRAM time for its read
+//   normal         4 clocks a half
+//   fast forward   1 clock a half, four times the speed. While the SDRAM
+//                  fetches a byte of the cartridge's ROM, a half waits for it
+//                  (mem_wait), which makes one half in a bus cycle 4 clocks:
+//                  2.9 times the speed, or 2.3 with the CPU at double speed.
 //
 // The core refreshes the SDRAM on bus cycles that need no read. While it is
 // paused, or idle long enough otherwise (idle), refresh asks for one at the
@@ -40,8 +41,7 @@ module fes_speed
 	input      clk_sys,
 	input      pause,
 	input      speedup,
-	input      cart_act,
-	input      DMA_on,
+	input      mem_wait,
 	input      idle,
 
 	output reg ce      = 0,
@@ -55,10 +55,8 @@ reg [2:0] cnt    = 0;    // clocks since the last one opened
 reg       paused = 0;
 reg [4:0] resume = 0;    // clocks since the pause ended
 
-// cart_act and DMA_on follow the last enable by a clock, so what they say now
-// decides the next one.
-wire [2:0] gap   = !speedup ? 3'd3 : (cart_act | DMA_on) ? 3'd1 : 3'd0;
-wire       step  = !paused && (cnt >= gap);
+// An enable is registered: the core acts on it a clock after this decision.
+wire step = !paused && (speedup ? !mem_wait : cnt >= 3'd3);
 
 always @(posedge clk_sys) begin
 	ce    <= 0;

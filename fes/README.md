@@ -62,7 +62,12 @@ repositories. This port took SGB_MiSTer's and fitted them to the rest:
   reads the same address and leaves half a `clk_sys` period on either side.
 - SDRAM: upstream's controller at its CAS latency 2 and 67.1 MHz
   (`fes/sdram.toml`). It drives `SDRAM_DQ` from a registered word and enable,
-  as Quartus Pro drives no inout procedurally.
+  as Quartus Pro drives no inout procedurally. It waits two clocks between
+  ACTIVE and READ or WRITE where upstream waits one (14.9 ns): the DE25's chip
+  asks for 18 ns, and for 42 ns before the auto precharge. It also refreshes
+  the chip before it sets the mode register.
+- Fast forward (`rtl/fes_speed.sv`) runs at the core's full rate of one clock a
+  half dot and waits for the SDRAM on each read from the cartridge's ROM.
 - Quartus Pro (the DE25's toolchain) is stricter than Quartus Standard: nets
   and variables are declared before their first use (Warning 16746), registers
   with an initial value sit at module scope (Warning 16754), only variables are
