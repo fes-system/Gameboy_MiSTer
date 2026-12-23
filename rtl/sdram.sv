@@ -46,6 +46,7 @@ module sdram
 	input      [15:0] ch0_din,
 	output reg [15:0] ch0_dout,
 	output reg        ch0_busy,
+	output            ch0_wait, // FES: ch0_dout is not yet that of the read asked for
 
 	input      [24:0] ch1_addr,
 	input             ch1_rd,
@@ -74,7 +75,8 @@ assign SDRAM_nCS = 0;
 assign SDRAM_CKE = 1;
 assign {SDRAM_DQMH,SDRAM_DQML} = SDRAM_A[12:11];
 
-localparam RASCAS_DELAY   = 3'd1; // tRCD=20ns -> 2 cycles@85MHz
+localparam RASCAS_DELAY   = 3'd2; // tRCD=20ns -> 2 cycles@85MHz
+                                  // FES: upstream has 1, 14.9 ns at 67 MHz. The DE25's chip wants 18 ns, and 42 ns before the auto precharge.
 localparam BURST_LENGTH   = 3'd0; // 0=1, 1=2, 2=4, 3=8, 7=full page
 localparam ACCESS_TYPE    = 1'd0; // 0=sequential, 1=interleaved
 localparam CAS_LATENCY    = 3'd2; // 2/3 allowed
@@ -106,9 +108,12 @@ assign wr = {ch2_wr, ch1_wr, ch0_wr};
 // access manager
 // FES: module level, as Quartus Pro applies a block variable's initial value on every clock.
 reg [24:1] last_a[3] = '{'1,'1,'1};
-always @(posedge clk) begin
-	reg  [2:0] old_rd,old_wr;//,rd,wr;
+reg  [2:0] old_rd,old_wr;//,rd,wr;
 
+// FES: from the request until the clock that keeps the word, which the next clock has in ch0_dout.
+assign ch0_wait = (rd[0] & ~old_rd[0]) | (ch0_busy & (state != STATE_READY));
+
+always @(posedge clk) begin
 	old_rd <= old_rd & rd;
 	old_wr <= old_wr & wr;
 
@@ -179,7 +184,7 @@ localparam MODE_LDM    = 2'b10;
 localparam MODE_PRE    = 2'b11;
 
 // initialization 
-reg [1:0] mode;
+reg [1:0] mode=MODE_RESET; // FES: no command before the precharge
 reg [4:0] reset=5'h1f;
 reg init_old=0; // FES: module level, as above
 always @(posedge clk) begin
@@ -225,6 +230,7 @@ always @(posedge clk) begin
 		// init
 		{2'bXX,    MODE_LDM, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_LOAD_MODE;
 		{2'bXX,    MODE_PRE, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;
+		{2'bXX,  MODE_RESET, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= (reset < 13 && reset > 2) ? CMD_AUTO_REFRESH : CMD_NOP; // FES: the chip wants two or more here
 
 		                          default: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_NOP;
 	endcase

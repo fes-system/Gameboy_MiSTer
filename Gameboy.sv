@@ -51,7 +51,6 @@ reg         sav_pending = 0;
 reg [128:0] gg_code;
 wire        code_download;
 wire        ser_data_in, ser_data_out, ser_clk_in, ser_clk_out, sc_int_clock_out;
-wire        DMA_on;
 wire        speed;
 
 assign ADC_BUS  = 'Z;
@@ -246,6 +245,7 @@ wire [24:0] sdram_addr = cart_download ? ioctl_addr[24:0] : {2'b00, mbc_addr[22:
 wire sdram_oe = ~cart_download & sdram_rd;
 wire sdram_we = cart_download & dn_write;
 wire sdram_pause_refresh;
+wire sdram_wait;
 
 sdram sdram
 (
@@ -273,6 +273,7 @@ sdram sdram
 	.ch0_dout   ( sdram_do   ),
 	.ch0_word   ( cart_download ),
 	.ch0_busy   ( ),
+	.ch0_wait   ( sdram_wait ), // FES
 
 	.ch1_addr   ( 0 ),
 	.ch1_wr     ( 0 ),
@@ -461,7 +462,7 @@ gb gb (
 	.lcd_vsync   ( ),
 	
 	.speed       ( speed      ),
-	.DMA_on      ( DMA_on    ),
+	.DMA_on      (           ),
 	
 	// serial port
 	.sc_int_clock2(sc_int_clock_out),
@@ -533,8 +534,6 @@ fes_joypad joypad
 
 //////////////////////////////// CE ////////////////////////////////////
 
-wire cart_act = cart_wr | cart_rd;
-
 wire fastforward = joystick_0[8] && !ioctl_download && !OSD_STATUS;
 
 always_ff @(posedge clk_sys) begin
@@ -547,8 +546,7 @@ fes_speed speedcontrol
 	.clk_sys     (clk_sys),
 	.pause       (paused),
 	.speedup     (fast_forward),
-	.cart_act    (cart_act),
-	.DMA_on      (DMA_on),
+	.mem_wait    (sdram_wait & ~cart_a15),
 	.idle        (reset),
 	.ce          (ce_cpu),
 	.ce_n        (ce_cpu_n),
