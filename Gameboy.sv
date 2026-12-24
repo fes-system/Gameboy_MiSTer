@@ -55,7 +55,7 @@ wire        speed;
 
 assign ADC_BUS  = 'Z;
 
-assign {UART_RTS, UART_TXD, UART_DTR} = 0;
+assign {UART_RTS, UART_DTR} = 0; // scratch: UART_TXD tells what the PLL did at the start
 
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 
@@ -147,6 +147,7 @@ pll pll
 	.rst(0),
 	.outclk_0(clk_ram),
 	.outclk_1(clk_sys),
+	.diag_txd(UART_TXD),
 	.locked(pll_locked)
 );
 
