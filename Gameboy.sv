@@ -147,6 +147,7 @@ pll pll
 	.rst(0),
 	.outclk_0(clk_ram),
 	.outclk_1(clk_sys),
+	.fes_hold(FES_PLL_HOLD),
 	.diag_txd(UART_TXD),
 	.locked(pll_locked)
 );
