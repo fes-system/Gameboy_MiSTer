@@ -74,5 +74,9 @@ repositories. This port took SGB_MiSTer's and fitted them to the rest:
   and variables are declared before their first use (Warning 16746), registers
   with an initial value sit at module scope (Warning 16754), only variables are
   assigned procedurally, and VHDL packages come first in the `.qip` files.
+- Quartus Pro also makes a selector of each net the mappers share and ignores
+  its `tri0` or `tri1` pull: with no mapper driving it, such a net carries the
+  value of one that is not selected. `rtl/mappers/mappers.v` therefore reads
+  each only while a mapper drives it, and gives the pull's value otherwise.
 - `Gameboy.sdc` keeps only the derives. Upstream's multicycle paths are not
   used; the port's own constraints are in `fes/port.sdc`, if there are any.

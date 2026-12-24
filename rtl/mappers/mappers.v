@@ -630,15 +630,22 @@ misc_mapper map_misc (
 	.has_battery_b    ( has_battery_b )
 );
 
-assign { cram_do } = { cram_do_b };
-assign { savestate_back, savestate_back2 } = { savestate_back_b, savestate_back2_b };
-assign { RTC_timestampOut, RTC_savedtimeOut, RTC_inuse } = { RTC_timestampOut_b, RTC_savedtimeOut_b, RTC_inuse_b };
-assign { cram_wr_do, cram_wr } = { cram_wr_do_b, cram_wr_b };
+// FES: Quartus Pro makes a selector of each net the mappers share and ignores its
+// pull. A net that no mapper drives then carries the value of one that is not
+// selected: RTC_inuse was HuC3's constant 1 on every cartridge but MBC3's, and a
+// 128 KB save never finished loading. So a net is read only while a mapper drives
+// it, and the value of its pull is written out here for the rest.
+wire mapped = ~no_mapper_single_bank & ~(reset & (wisdom_tree | mani161)); // map_misc is off in reset
 
-assign mbc_addr = no_mapper_single_bank ? {8'd0, cart_addr[14:0]} : mbc_addr_b;
-assign cram_addr = no_mapper_single_bank ? {4'd0, cart_addr[12:0]} : cram_addr_b;
-assign has_battery = no_mapper_single_bank ? (cart_mbc_type == 8'h09) : has_battery_b;
-assign ram_enabled = no_mapper_single_bank ? has_ram : ram_enabled_b;
+assign { cram_do } = mapped ? cram_do_b : 8'hFF;
+assign { savestate_back, savestate_back2 } = { savestate_back_b, savestate_back2_b }; // FES: not read, there are no savestates
+assign { RTC_timestampOut, RTC_savedtimeOut, RTC_inuse } = (mbc3 | huc3) ? { RTC_timestampOut_b, RTC_savedtimeOut_b, RTC_inuse_b } : 81'd0;
+assign { cram_wr_do, cram_wr } = (mbc7 | tama) ? { cram_wr_do_b, cram_wr_b } : 9'd0;
+
+assign mbc_addr = no_mapper_single_bank ? {8'd0, cart_addr[14:0]} : mapped ? mbc_addr_b : 23'd0;
+assign cram_addr = no_mapper_single_bank ? {4'd0, cart_addr[12:0]} : mapped ? cram_addr_b : 17'd0;
+assign has_battery = no_mapper_single_bank ? (cart_mbc_type == 8'h09) : (mapped & has_battery_b);
+assign ram_enabled = no_mapper_single_bank ? has_ram : (mapped & ram_enabled_b);
 assign rom_do = rom_override ? rom_do_b : rom_di;
 assign cart_oe = cart_oe_override ? cart_oe_b : ((cart_rd & ~cart_a15) | (cram_rd & ram_enabled));
 
