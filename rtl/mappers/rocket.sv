@@ -98,7 +98,7 @@ always @(posedge clk_sys) begin
 	end
 end
 
-wire [7:0] header_xor[52] = '{
+localparam [7:0] header_xor[52] = '{ // FES: a constant, not a net with a declaration assignment
 	'h00, 'h00, 'h00, 'h00,
 	'hDF, 'hCE, 'h97, 'h78, 'hCD, 'h2F, 'hF0, 'h0B, 'h0B, 'hEA, 'h78, 'h83, 'h08, 'h1D, 'h9A, 'h45,
 	'h11, 'h2B, 'hE1, 'h11, 'hF8, 'h88, 'hF8, 'h8E, 'hFE, 'h88, 'h2A, 'hC4, 'hFF, 'hFC, 'hD9, 'h87,

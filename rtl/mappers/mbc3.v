@@ -47,6 +47,10 @@ module mbc3 (
 	inout             has_battery_b
 );
 
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg [2:0]  rtc_index;
+wire [7:0] rtc_return;
+
 wire [22:0] mbc_addr;
 wire [7:0] cram_do;
 wire [16:0] cram_addr;
@@ -146,7 +150,6 @@ assign has_battery = (cart_mbc_type == 8'h0F || cart_mbc_type == 8'h10 || cart_m
 assign ram_enabled = mbc_ram_enable & ~mbc3_mode & has_ram;
 
 /////////////////////////////  RTC  ///////////////////////////////
-reg [2:0]  rtc_index;
 
 reg [15:0] rtc_subseconds;
 reg [5:0]  rtc_seconds, rtc_seconds_latch;
@@ -156,7 +159,6 @@ reg [9:0]  rtc_days, rtc_days_latch;
 reg        rtc_overflow, rtc_overflow_latch;
 reg        rtc_halt;
 
-wire [7:0] rtc_return;
 wire       rtc_subseconds_end = (rtc_subseconds >= 32768-1);
 
 wire        RTC_timestampNew = RTC_time[32];

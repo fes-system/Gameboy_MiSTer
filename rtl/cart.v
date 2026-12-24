@@ -1,3 +1,5 @@
+// FES: this is SGB_MiSTer's file (GPL-3.0, commit 128954b), the last version that
+// keeps the cartridge's RAM in block RAM; see fes/README.md.
 module cart_top (
 	input         reset,
 
@@ -6,7 +8,6 @@ module cart_top (
 	input         ce_cpu2x,
 	input         speed,
 	input         megaduck,
-	input         duck_md0_mode,
 	input   [2:0] mapper_sel,
 
 	input  [14:0] cart_addr,
@@ -24,18 +25,14 @@ module cart_top (
 	output reg    dn_write,
 	output        cart_ready,
 
-	output        is_cram_addr,
 	output        cram_rd,
 	output        cram_wr,
-	output        cram_bram_wr,
-	output [16:0] cram_addr,
 
 	input         cart_download,
 
 	output  [7:0] ram_mask_file,
 	output  [7:0] ram_size,
 	output        has_save,
-	output        bram_save,
 
 	output        isGBC_game,
 	output        isSGB_game,
@@ -69,14 +66,39 @@ module cart_top (
 	input         SaveStateExt_rst,
 	output [63:0] SaveStateExt_Dout,
 	input         savestate_load,
-	input         savestate_ovr,
+	// FES: no savestates, so no savestate access to the cart RAM
 
-	input  [19:0] Savestate_CRAMAddr,
-	input         Savestate_CRAMRWrEn,
-	input  [15:0] Savestate_CRAMWriteData,
-	output [15:0] Savestate_CRAM_Q,
 	output        rumbling
 );
+
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg [7:0] cart_mbc_type;
+reg [7:0] cart_ram_size;
+wire [3:0] ram_mask;
+reg [8:0] rom_mask; // get mask from file size
+wire mbc1;
+wire mbc2;
+wire mbc3;
+wire mbc30;
+wire mbc5;
+wire mbc6;
+wire mbc7;
+wire rocket;
+wire megaduck_en;
+wire gb_camera;
+wire tama;
+wire HuC3;
+wire HuC1;
+wire wisdom_tree;
+wire mani161;
+wire cart_rumbling;
+reg mbc1m, mmm01;
+reg sachen, sachen_t1, sachen_t2;
+reg [2:0] mapper_sel_r;
+wire [7:0] cram_q;
+wire [7:0] cram_q_h;
+wire [7:0] cram_q_l;
+wire [16:0] cram_addr;
 ///////////////////////////////////////////////////
 
 
@@ -102,7 +124,7 @@ eReg_SavestateV #(0, 37, 63, 0, 64'h0000000000000000) iREG_SAVESTATE_Ext2 (clk_s
 assign SaveStateExt_Dout = SaveStateBus_Dout_or[0] | SaveStateBus_Dout_or[1];
 
 wire [7:0] rom_do;
-wire [7:0] mbc_cram_do;
+wire [7:0] cram_do;
 wire [16:0] mbc_cram_addr;
 wire mbc_ram_enable, mbc_battery;
 wire mbc_cram_wr;
@@ -134,7 +156,6 @@ mappers mappers (
 	.mani161 ( mani161 ),
 
 	.megaduck ( megaduck_en ),
-	.duck_md0_mode ( duck_md0_mode ),
 
 	.isGBC_game ( isGBC_game ),
 
@@ -158,7 +179,7 @@ mappers mappers (
 	.savestate_data2  ( SS_Ext2        ),
 	.savestate_back2  ( SS_Ext2_BACK   ),
 
-	.has_ram  ( |ram_size ),
+	.has_ram  ( |cart_ram_size ),
 	.ram_mask ( ram_mask ),
 	.rom_mask ( rom_mask ),
 
@@ -178,8 +199,8 @@ mappers mappers (
 	.nCS       ( nCS     ),
 
 	.cram_rd   ( cram_rd  ),
-	.cram_di   ( bram_save ? cram_q : rom_di ),
-	.cram_do   ( mbc_cram_do  ),
+	.cram_di   ( cram_q  ),
+	.cram_do   ( cram_do  ),
 	.cram_addr ( mbc_cram_addr ),
 
 	.cram_wr_do ( mbc_cram_wr_do ),
@@ -194,20 +215,18 @@ mappers mappers (
 
 // extract header fields extracted from cartridge
 // during download
-reg [7:0] cart_mbc_type;
 reg [7:0] cart_rom_size;
-reg [7:0] cart_ram_size;
 reg       cart_cgb_flag;
 reg [7:0] cart_sgb_flag;
 reg [7:0] cart_old_licensee;
 reg [15:0] cart_logo_data[0:7];
 
 // RAM size
-wire [3:0] ram_mask =                  // 0 - no ram
-	   (ram_size == 1)?4'b0000:   // 1 - 2k, 1 bank
-	   (ram_size == 2)?4'b0000:   // 2 - 8k, 1 bank
-	   (ram_size == 3)?4'b0011:   // 3 - 32k, 4 banks
-	   (ram_size == 5)?4'b0111:   // 5 - 64k, 8 banks
+assign ram_mask =                  // 0 - no ram
+	   (cart_ram_size == 1)?4'b0000:   // 1 - 2k, 1 bank
+	   (cart_ram_size == 2)?4'b0000:   // 2 - 8k, 1 bank
+	   (cart_ram_size == 3)?4'b0011:   // 3 - 32k, 4 banks
+	   (cart_ram_size == 5)?4'b0111:   // 5 - 64k, 8 banks
 	   4'b1111;                        // 4 - 128k 16 banks
 
 // ROM size
@@ -228,35 +247,28 @@ wire [8:0] rom_mask =
                             9'b001111111;  //$54 - 96 banks = 1.5M
 */
 
-reg [8:0] rom_mask; // get mask from file size
 
-wire mbc1 = (mapper_sel_r == 3'd3) || (cart_mbc_type == 1) || (cart_mbc_type == 2) || (cart_mbc_type == 3);
-wire mbc2 = (cart_mbc_type == 5) || (cart_mbc_type == 6);
+assign mbc1 = (mapper_sel_r == 3'd3) || (cart_mbc_type == 1) || (cart_mbc_type == 2) || (cart_mbc_type == 3);
+assign mbc2 = (cart_mbc_type == 5) || (cart_mbc_type == 6);
 //wire mmm01 = (cart_mbc_type == 11) || (cart_mbc_type == 12) || (cart_mbc_type == 13) || (cart_mbc_type == 14);
-wire mbc3 = (mapper_sel_r == 3'd4) || (cart_mbc_type == 15) || (cart_mbc_type == 16) || (cart_mbc_type == 17) || (cart_mbc_type == 18) || (cart_mbc_type == 19);
-wire mbc30 = mbc3 && ( (cart_rom_size == 7) || (ram_size == 5) );
+assign mbc3 = (mapper_sel_r == 3'd4) || (cart_mbc_type == 15) || (cart_mbc_type == 16) || (cart_mbc_type == 17) || (cart_mbc_type == 18) || (cart_mbc_type == 19);
+assign mbc30 = mbc3 && ( (cart_rom_size == 7) || (cart_ram_size == 5) );
 //wire mbc4 = (cart_mbc_type == 21) || (cart_mbc_type == 22) || (cart_mbc_type == 23);
-wire mbc5 = (cart_mbc_type == 25) || (cart_mbc_type == 26) || (cart_mbc_type == 27) || (cart_mbc_type == 28) || (cart_mbc_type == 29) || (cart_mbc_type == 30);
-wire mbc6 = (cart_mbc_type == 32);
-wire mbc7 = (cart_mbc_type == 34);
-wire rocket = (cart_mbc_type == 151) || (cart_mbc_type == 153);
-wire megaduck_en = (cart_mbc_type == 250); // Use a wire to ensure enable is low while loading
-wire duck_md0_cart = megaduck_en && duck_md0_mode;
+assign mbc5 = (cart_mbc_type == 25) || (cart_mbc_type == 26) || (cart_mbc_type == 27) || (cart_mbc_type == 28) || (cart_mbc_type == 29) || (cart_mbc_type == 30);
+assign mbc6 = (cart_mbc_type == 32);
+assign mbc7 = (cart_mbc_type == 34);
+assign rocket = (cart_mbc_type == 151) || (cart_mbc_type == 153);
+assign megaduck_en = (cart_mbc_type == 250); // Use a wire to ensure enable is load while loading
+assign gb_camera = (cart_mbc_type == 252);
+assign tama = (cart_mbc_type == 253);
 
-// MD0 system ROM/laptop carts expose the 32KB external memory cart.
-assign ram_size = duck_md0_cart ? 8'd3 : cart_ram_size;
+assign HuC3 = (cart_mbc_type == 254);
+assign HuC1 = (cart_mbc_type == 255);
 
-wire gb_camera = (cart_mbc_type == 252);
-wire tama = (cart_mbc_type == 253);
-
-wire HuC3 = (cart_mbc_type == 254);
-wire HuC1 = (cart_mbc_type == 255);
-
-wire wisdom_tree = (mapper_sel_r == 3'd1);
-wire mani161     = (mapper_sel_r == 3'd2);
+assign wisdom_tree = (mapper_sel_r == 3'd1);
+assign mani161     = (mapper_sel_r == 3'd2);
 
 wire has_rumble = (cart_mbc_type[7:2] == 6'b0001_11);
-wire cart_rumbling;
 assign rumbling = has_rumble & cart_rumbling;
 
 assign isGBC_game = (cart_cgb_flag);
@@ -266,17 +278,14 @@ assign isSGB_game = (cart_sgb_flag == 8'h03 && cart_old_licensee == 8'h33);
 // MBC1M detect
 reg [7:0] cart_logo_check;
 reg [2:0] cart_logo_idx;
-reg mbc1m, mmm01;
 reg mbc1m_check_end, mmm01_check_end;
 
-reg sachen, sachen_t1, sachen_t2;
 
 wire mbc1m_bank = (~|ioctl_addr[24:20] && ioctl_addr[19:12] == 8'h40); // $40000
 wire mmm01_bank = (ioctl_addr[18:12] == 7'h78); // $78000+
 wire cart_logo_match = &cart_logo_check;
 
 reg old_cart_download;
-reg [2:0] mapper_sel_r;
 always @(posedge clk_sys) begin
 
 	old_cart_download <= cart_download;
@@ -373,6 +382,8 @@ always @(posedge clk_sys) begin
 	end
 end
 
+assign ram_size = cart_ram_size;
+
 reg cart_ready_r = 0;
 reg ioctl_wait_r;
 always @(posedge clk_sys) begin
@@ -392,68 +403,74 @@ reg [7:0] cart_do_r;
 always @* begin
 	if (~cart_ready)
 		cart_do_r = 8'h00;
-	else if (is_cram_addr)
-		cart_do_r = mbc_cram_do;
+	else if (cram_rd)
+		cart_do_r = cram_do;
 	else
 		cart_do_r = rom_do;
 end
 
 assign cart_do = cart_do_r;
 
-wire [7:0] cram_q_h, cram_q_l;
-wire [7:0] cram_q = cram_addr[0] ? cram_q_h : cram_q_l;
+assign cram_q = cram_addr[0] ? cram_q_h : cram_q_l;
 
-assign is_cram_addr = ~nCS & ~cart_addr[14];
+wire is_cram_addr = ~nCS & ~cart_addr[14];
+
 assign cram_rd = cart_rd & is_cram_addr;
-assign cram_wr = savestate_ovr ? Savestate_CRAMRWrEn : (cart_wr & is_cram_addr & mbc_ram_enable);
-assign cram_bram_wr = savestate_ovr ? (Savestate_CRAMRWrEn & ~|Savestate_CRAMAddr[16:8]) : mbc_cram_wr;
+assign cram_wr = mbc_cram_wr || (cart_wr & is_cram_addr & mbc_ram_enable);
 
-assign cram_addr = savestate_ovr ? Savestate_CRAMAddr[16:0] : mbc_cram_addr;
-
-wire [7:0] cram_di_l = savestate_ovr ? Savestate_CRAMWriteData[ 7:0] : mbc_cram_wr_do;
-wire [7:0] cram_di_h = savestate_ovr ? Savestate_CRAMWriteData[15:8] : mbc_cram_wr_do;
-
-assign Savestate_CRAM_Q = { cram_q_h, cram_q_l };
-
-assign bram_save = mbc7 | tama;
+assign cram_addr = mbc_cram_addr;
+wire [7:0] cram_di = mbc_cram_wr ? mbc_cram_wr_do : cart_di;
 
 // RAM size
 assign ram_mask_file =              // 0 - no ram
 		(mbc2 || mbc7 || tama)?8'h01:       // mbc2 512x4bits, mbc7 256 bytes EEPROM, TAMA 32 bytes
-	   (ram_size == 1)?8'h03:  // 1 - 2k, 1 bank		 sd_lba[1:0]
-	   (ram_size == 2)?8'h0F:  // 2 - 8k, 1 bank		 sd_lba[3:0]
-	   (ram_size == 3)?8'h3F:  // 3 - 32k, 4 banks	 sd_lba[5:0]
-	   (ram_size == 5)?8'h7F:  // 5 - 64k, 8 banks	 sd_lba[6:0]
+	   (cart_ram_size == 1)?8'h03:  // 1 - 2k, 1 bank		 sd_lba[1:0]
+	   (cart_ram_size == 2)?8'h0F:  // 2 - 8k, 1 bank		 sd_lba[3:0]
+	   (cart_ram_size == 3)?8'h3F:  // 3 - 32k, 4 banks	 sd_lba[5:0]
+	   (cart_ram_size == 5)?8'h7F:  // 5 - 64k, 8 banks	 sd_lba[6:0]
 		8'hFF;                      // 4 - 128k 16 banks  sd_lba[7:0] 1111
 
-assign has_save = mbc_battery && (|ram_size || mbc2 || mbc7 || tama);
+assign has_save = mbc_battery && (cart_ram_size > 0 || mbc2 || mbc7 || tama);
 
-dpram #(7) cram_bram_l (
-	.clock_a (clk_sys),
-	.address_a (cram_addr[7:1]),
-	.wren_a (cram_bram_wr & (~cram_addr[0] | savestate_ovr)),
-	.data_a (cram_di_l),
-	.q_a (cram_q_l),
+// FES: a new cartridge starts with its RAM at FF. The RAM keeps the last game's
+// data otherwise. The sweep takes 2 ms, far less than a ROM takes to load, and
+// a save is loaded after that.
+reg [16:0] clear_addr = 17'd0; // bit 16: done
+always @(posedge clk_sys) begin
+	if (~old_cart_download & cart_download) clear_addr <= 17'd0;
+	else if (~clear_addr[16]) clear_addr <= clear_addr + 1'd1;
+end
+wire clearing = ~clear_addr[16];
 
-	.clock_b (clk_sys),
-	.address_b (bk_addr[6:0]),
-	.wren_b (bk_wr & ~|bk_addr[16:7]),
-	.data_b (bk_data[7:0]),
-	.q_b (bk_q[7:0])
+wire [15:0] cram_b_addr = clearing ? clear_addr[15:0] : bk_addr[15:0];
+wire        cram_b_wr   = clearing | bk_wr;
+wire [15:0] cram_b_data = clearing ? 16'hFFFF : bk_data;
+
+// Up to 8kb * 16banks of Cart Ram (128kb)
+fes_ram2 #(16) cram_l ( // FES: an inferred block RAM
+	.clk    (clk_sys),
+	.a_addr (cram_addr[16:1]),
+	.a_we   (cram_wr & ~cram_addr[0]),
+	.a_din  (cram_di),
+	.a_dout (cram_q_l),
+
+	.b_addr (cram_b_addr),
+	.b_we   (cram_b_wr),
+	.b_din  (cram_b_data[7:0]),
+	.b_dout (bk_q[7:0])
 );
 
-dpram #(7) cram_bram_h (
-	.clock_a (clk_sys),
-	.address_a (cram_addr[7:1]),
-	.wren_a (cram_bram_wr & (cram_addr[0] | savestate_ovr)),
-	.data_a (cram_di_h),
-	.q_a (cram_q_h),
+fes_ram2 #(16) cram_h (
+	.clk    (clk_sys),
+	.a_addr (cram_addr[16:1]),
+	.a_we   (cram_wr & cram_addr[0]),
+	.a_din  (cram_di),
+	.a_dout (cram_q_h),
 
-	.clock_b (clk_sys),
-	.address_b (bk_addr[6:0]),
-	.wren_b (bk_wr & ~|bk_addr[16:7]),
-	.data_b (bk_data[15:8]),
-	.q_b (bk_q[15:8])
+	.b_addr (cram_b_addr),
+	.b_we   (cram_b_wr),
+	.b_din  (cram_b_data[15:8]),
+	.b_dout (bk_q[15:8])
 );
 
 endmodule

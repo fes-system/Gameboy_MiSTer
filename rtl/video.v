@@ -73,17 +73,20 @@ module video (
 	input extra_wait,
 
 	// savestates
-	input [7:0] Savestate_OAMRAMAddr,     
-	input       Savestate_OAMRAMRWrEn,    
-	input [7:0] Savestate_OAMRAMWriteData,
-	output[7:0] Savestate_OAMRAMReadData,
-	         
+	// FES: no savestates, so no port into the OAM
 	input  [63:0] SaveStateBus_Din, 
 	input  [9:0]  SaveStateBus_Adr, 
 	input         SaveStateBus_wren,
 	input         SaveStateBus_rst, 
 	output [63:0] SaveStateBus_Dout
 );
+
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg win_first_fetch;
+reg [2:0] bg_shift_cnt;
+wire [7:0] spr_extra_tile[0:1];
+wire [3:0] spr_extra_index;
+wire tile_obj_extra_rd;
 
 // savestates
 localparam SAVESTATE_MODULES    = 19;
@@ -96,7 +99,8 @@ wire [63:0] SS_Video2_BACK;
 wire [63:0] SS_Video3;
 wire [63:0] SS_Video3_BACK;
 
-eReg_SavestateV #(0,  9, 60, 0, 64'h0000000000000000) iREG_SAVESTATE_Video1 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 0], SS_Video1_BACK, SS_Video1);  
+// FES: 62, not 60: the register feeds the reset values of bits 61 and 62 too
+eReg_SavestateV #(0,  9, 62, 0, 64'h0000000000000000) iREG_SAVESTATE_Video1 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 0], SS_Video1_BACK, SS_Video1);  
 eReg_SavestateV #(0, 10, 63, 0, 64'h00000000FFFFFC00) iREG_SAVESTATE_Video2 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[ 1], SS_Video2_BACK, SS_Video2);  
 eReg_SavestateV #(0, 27, 63, 0, 64'h0000000000000000) iREG_SAVESTATE_Video3 (clk, SaveStateBus_Din, SaveStateBus_Adr, SaveStateBus_wren, SaveStateBus_rst, SaveStateBus_wired_or[18], SS_Video3_BACK, SS_Video3);  
 
@@ -221,6 +225,7 @@ integer i;
 // --------------------------------------------------------------------
 
 assign SS_Video1_BACK[    0] = dma_active;
+assign SS_Video1_BACK[ 2: 1] = 2'b00; // FES: unused, but driven
 assign SS_Video1_BACK[10: 3] = dma_cnt;
 assign SS_Video1_BACK[   61] = dma_written;
 assign SS_Video1_BACK[   62] = dma_trigger;
@@ -602,7 +607,6 @@ assign cpu_do =
 
 reg [7:0] pcnt;
 reg bg_first_fetch_done;
-reg win_first_fetch;
 reg bg_scroll_done;
 
 wire bg_paused = ~bg_first_fetch_done | win_first_fetch | sprite_found | mode3_end;
@@ -837,7 +841,6 @@ reg [2:0] sprite_fetch_cycle;
 assign bg_fetch_done = (bg_fetch_cycle >= 3'd5);
 wire sprite_fetch_done = (sprite_found && sprite_fetch_cycle >= 3'd5);
 
-reg [2:0] bg_shift_cnt;
 
 wire bg_shift_end = &bg_shift_cnt;
 
@@ -871,9 +874,7 @@ always @(*) begin
 	end
 end
 
-wire [7:0] spr_extra_tile[0:1];
 wire [2:0] spr_extra_cgb_pal;
-wire [3:0] spr_extra_index;
 wire spr_extra_pal;
 wire spr_extra_prio;
 wire spr_extra_found;
@@ -1044,7 +1045,6 @@ wire tile_map_sel = window_ena?lcdc_win_tile_map_sel:lcdc_bg_tile_map_sel;
 //GBC: check if flipped y
 wire [2:0] tile_line_flip = (isGBC && isGBC_mode && bg_tile_attr_new[6]) ? ~tile_line : tile_line;
 
-wire tile_obj_extra_rd;
 wire [11:0] sprite_extra_addr;
 
 assign vram_addr =
@@ -1098,12 +1098,7 @@ sprites sprites (
 	.spr_extra_pal    ( spr_extra_pal ),
 	.spr_extra_prio   ( spr_extra_prio ),
 	.spr_extra_cgb_pal( spr_extra_cgb_pal ),
-	.spr_extra_index  ( spr_extra_index ),
-
-	.Savestate_OAMRAMAddr      (Savestate_OAMRAMAddr),     
-	.Savestate_OAMRAMRWrEn     (Savestate_OAMRAMRWrEn),    
-	.Savestate_OAMRAMWriteData (Savestate_OAMRAMWriteData),
-	.Savestate_OAMRAMReadData  (Savestate_OAMRAMReadData)   
+	.spr_extra_index  ( spr_extra_index )
 );
 
 // --------------------------------------------------------------------
