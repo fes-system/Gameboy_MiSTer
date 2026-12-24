@@ -1,0 +1,308 @@
+{
+  "expression": "BSD-3-Clause AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND MIT",
+  "files": [
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015 Till Harbaum <till@harbaum.org>",
+        "Copyright (C) 2017,2018 Sorgelig"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "Gameboy.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2001-2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/GBse.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2001-2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/T80.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2001-2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/T80_ALU.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2001-2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/T80_MCode.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2001-2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/T80_Pack.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2002 Daniel Wallner (jesus@opencores.org)"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/T80/T80_Reg.vhd"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/bus_savestates.vhd under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/bus_savestates.vhd"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/cart.v under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/cart.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/cheatcodes.sv under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/cheatcodes.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015-2023 Lior Halphon"
+      ],
+      "license": "MIT",
+      "path": "rtl/fes_boot_rom.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2026 the FES project"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/fes_joypad.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2026 the FES project"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/fes_lcd.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2026 the FES project"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/fes_ram.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2026 the FES project"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/fes_speed.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2026 the FES project"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/fes_ssreg.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015 Till Harbaum <till@harbaum.org>"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/gb.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/gbc_snd.vhd under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/gbc_snd.vhd"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/hdma.v under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/hdma.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/link.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/link.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/gb_camera.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/gb_camera.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/huc1.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/huc1.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/huc3.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/huc3.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mappers.v under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mappers.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc1.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc1.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc2.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc2.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc3.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc3.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc5.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc5.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc6.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc6.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mbc7.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mbc7.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/megaduck.v under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/megaduck.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/misc.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/misc.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/mmm01.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/mmm01.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/rocket.sv under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/rocket.sv"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/sachen.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/sachen.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/mappers/tama.v under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/mappers/tama.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/megaswizzle.sv under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/megaswizzle.sv"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/reg_savestates.vhd under its root LICENSE, GPL version 3. This port took its copy from there, not from this repository.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/reg_savestates.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2018 Sorgelig"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/sdram.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015 Till Harbaum <till@harbaum.org>"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/sprites.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/sprites_extra.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/sprites_extra.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/sprites_extra_store.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/sprites_extra_store.v"
+    },
+    {
+      "basis": "override: MiSTer-devel/SGB_MiSTer at 128954b publishes this file as rtl/chip/SGB/GB/timer.v under its root LICENSE, GPL version 3. Upstream's copy here is the same but for white space.",
+      "copyright": [],
+      "license": "GPL-3.0-only",
+      "path": "rtl/timer.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015 Till Harbaum <till@harbaum.org>"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/video.v"
+    }
+  ],
+  "format": 1,
+  "problems": [],
+  "project": "Gameboy",
+  "root_licence_files": []
+}

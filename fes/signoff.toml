@@ -1,0 +1,5 @@
+# The Game Boy's reviewed Design Assistant findings inside its own core (ADR
+# 0011). The DE25 package gate admits a port's failed signoff rule only when
+# every row of it matches exactly one basis here or in the shell's table
+# (sources/misteross/boards/de25nano/mister_shell/signoff_bases.py).
+version = 1

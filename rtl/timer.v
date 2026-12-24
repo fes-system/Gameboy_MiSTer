@@ -25,6 +25,17 @@ module timer (
 	input         SaveStateBus_rst, 
 	output [63:0] SaveStateBus_Dout
 );
+
+// FES: declared before their first use, as Quartus Pro wants (these were further down)
+reg clk_sound_r;
+wire clk_sound;
+reg [15:0] clk_div;
+wire [7:0] div;
+reg [7:0] tma;
+reg [2:0] tac;
+reg  clk_tac_r;
+reg [7:0] tima;
+reg [4:0] tima_overflow_buffer;
 	assign cpu_do = 
 		(cpu_addr == 2'b00) ? div  : 
 		(cpu_addr == 2'b01) ? tima :
@@ -35,8 +46,7 @@ module timer (
 	// Falling-edge of selected counter
 	assign apu_framecount_en = clk_sound_r && !clk_sound;
 
-	reg clk_sound_r;
-	wire clk_sound = cpu_speed ? div[5] : div[4]; 
+	assign clk_sound = cpu_speed ? div[5] : div[4]; 
 
 	// Use 4 MiHz clock to generate APU trigger to enforce alignment.
 	always @(posedge clk_sys) begin : CLK_SOUND_BLK
@@ -59,9 +69,9 @@ module timer (
 	assign SS_Timer_BACK[28:26] = tac;
 	assign SS_Timer_BACK[38] 	= clk_tac_r;
 	assign SS_Timer_BACK[46:42]	= tima_overflow_buffer;
+	assign {SS_Timer_BACK[41:39], SS_Timer_BACK[29], SS_Timer_BACK[9:8]} = 6'd0; // FES: unused, but driven
 
-	reg [15:0] clk_div;
-	wire [7:0] div = clk_div[15:8];
+	assign div = clk_div[15:8];
 
 	always @(posedge clk_sys) begin : CLK_DIV_BLK
 		if (reset)
@@ -72,7 +82,6 @@ module timer (
 			clk_div <= clk_div + 16'd1;
 	end
 
-	reg [7:0] tma;
 
 	always @(posedge clk_sys) begin : TMA_BLK
 		if (reset)
@@ -83,7 +92,6 @@ module timer (
 		end
 	end
 
-	reg [2:0] tac;
 	// Disabling TAC can create a clock event to TIMA
 	wire clk_tac =  tac[2] &&  (
 						(tac[1:0] == 2'b00) ? clk_div[9]:
@@ -91,7 +99,6 @@ module timer (
 						(tac[1:0] == 2'b10) ? clk_div[5]:
 											  clk_div[7]
 					);
-	reg  clk_tac_r;
 	always @(posedge clk_sys) begin : TAC_BLK
 		if (reset) begin
 			tac 	  <= SS_Timer[28:26]; // 0
@@ -121,8 +128,6 @@ module timer (
 	If TMA is written at the same time TMA is loaded into TIMA (tick 5), the new value is also loaded into TIMA.
 	*/
 
-	reg [7:0] tima;
-	reg [4:0] tima_overflow_buffer;
 	assign irq = tima_overflow_buffer[4];
 	always @(posedge clk_sys) begin : TIMA_BLK
 		if(reset) begin

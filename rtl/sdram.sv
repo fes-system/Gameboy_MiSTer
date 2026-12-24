@@ -23,12 +23,12 @@ module sdram
 (
 
 	// interface to the MT48LC16M16 chip
-	inout  reg [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
+	inout      [15:0] SDRAM_DQ,   // FES: a net driven from dq_out (Quartus Pro drives no inout procedurally) // 16 bit bidirectional data bus
 	output reg [12:0] SDRAM_A,    // 13 bit multiplexed address bus
-	output reg        SDRAM_DQML, // byte mask
-	output reg        SDRAM_DQMH, // byte mask
+	output            SDRAM_DQML, // byte mask
+	output            SDRAM_DQMH, // byte mask
 	output reg  [1:0] SDRAM_BA,   // two banks
-	output reg        SDRAM_nCS,  // a single chip select
+	output            SDRAM_nCS,  // a single chip select
 	output reg        SDRAM_nWE,  // write enable
 	output reg        SDRAM_nRAS, // row address select
 	output reg        SDRAM_nCAS, // columns address select
@@ -46,6 +46,7 @@ module sdram
 	input      [15:0] ch0_din,
 	output reg [15:0] ch0_dout,
 	output reg        ch0_busy,
+	output            ch0_wait, // FES: ch0_dout is not yet that of the read asked for
 
 	input      [24:0] ch1_addr,
 	input             ch1_rd,
@@ -65,11 +66,17 @@ module sdram
 	input             refresh
 );
 
+// FES: the registered write word and its enable, as upstream's SDRAM_DQ <= 'Z / data.
+reg [15:0] dq_out;
+reg        dq_oe = 0;
+assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
+
 assign SDRAM_nCS = 0;
 assign SDRAM_CKE = 1;
 assign {SDRAM_DQMH,SDRAM_DQML} = SDRAM_A[12:11];
 
-localparam RASCAS_DELAY   = 3'd1; // tRCD=20ns -> 2 cycles@85MHz
+localparam RASCAS_DELAY   = 3'd2; // tRCD=20ns -> 2 cycles@85MHz
+                                  // FES: upstream has 1, 14.9 ns at 67 MHz. The DE25's chip wants 18 ns, and 42 ns before the auto precharge.
 localparam BURST_LENGTH   = 3'd0; // 0=1, 1=2, 2=4, 3=8, 7=full page
 localparam ACCESS_TYPE    = 1'd0; // 0=sequential, 1=interleaved
 localparam CAS_LATENCY    = 3'd2; // 2/3 allowed
@@ -99,11 +106,14 @@ assign rd = {ch2_rd, ch1_rd, ch0_rd};
 assign wr = {ch2_wr, ch1_wr, ch0_wr};
 
 // access manager
-always @(posedge clk) begin
-	reg old_ref;
-	reg  [2:0] old_rd,old_wr;//,rd,wr;
-	reg [24:1] last_a[3] = '{'1,'1,'1};
+// FES: module level, as Quartus Pro applies a block variable's initial value on every clock.
+reg [24:1] last_a[3] = '{'1,'1,'1};
+reg  [2:0] old_rd,old_wr;//,rd,wr;
 
+// FES: from the request until the clock that keeps the word, which the next clock has in ch0_dout.
+assign ch0_wait = (rd[0] & ~old_rd[0]) | (ch0_busy & (state != STATE_READY));
+
+always @(posedge clk) begin
 	old_rd <= old_rd & rd;
 	old_wr <= old_wr & wr;
 
@@ -174,10 +184,10 @@ localparam MODE_LDM    = 2'b10;
 localparam MODE_PRE    = 2'b11;
 
 // initialization 
-reg [1:0] mode;
+reg [1:0] mode=MODE_RESET; // FES: no command before the precharge
 reg [4:0] reset=5'h1f;
+reg init_old=0; // FES: module level, as above
 always @(posedge clk) begin
-	reg init_old=0;
 	init_old <= init;
 
 	if(init_old & ~init) reset <= 5'h1f;
@@ -210,16 +220,17 @@ always @(posedge clk) begin
 
 	if(state == STATE_START) SDRAM_BA <= (mode == MODE_NORMAL) ? bank : 2'b00;
 
-	SDRAM_DQ <= 'Z;
+	dq_oe <= 0; // FES
 	casex({ram_req,we,mode,state})
 		{2'b1X, MODE_NORMAL, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_ACTIVE;
-		{2'b11, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE, SDRAM_DQ} <= {CMD_WRITE, data};
+		{2'b11, MODE_NORMAL, STATE_CONT }: begin {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_WRITE; dq_out <= data; dq_oe <= 1; end // FES
 		{2'b10, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_READ;
 		{2'b0X, MODE_NORMAL, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_AUTO_REFRESH;
 
 		// init
 		{2'bXX,    MODE_LDM, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_LOAD_MODE;
 		{2'bXX,    MODE_PRE, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;
+		{2'bXX,  MODE_RESET, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= (reset < 13 && reset > 2) ? CMD_AUTO_REFRESH : CMD_NOP; // FES: the chip wants two or more here
 
 		                          default: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_NOP;
 	endcase

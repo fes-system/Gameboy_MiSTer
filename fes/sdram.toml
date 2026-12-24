@@ -1,0 +1,10 @@
+# Game Boy (fes-system/Gameboy_MiSTer, branch fes), built as mister.gameboy.
+# rtl/sdram.sv is upstream's controller at its CAS latency 2 and its 67.1 MHz.
+# It puts READ on the pins at the clock edge that sees STATE_CONT, registers
+# SDRAM_DQ into data_reg on every rising edge, and keeps data_reg at
+# STATE_READY = STATE_CONT + 4, so the word kept is the one registered 3
+# clocks after READ's edge. The controller's clock is the PLL's outclk_0.
+version = 1
+cas_latency = 2
+read_clock = 3
+controller_clock = 0

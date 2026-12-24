@@ -23,13 +23,13 @@ module gb (
    input reset,
    
 	input clk_sys,
+	input clk_mem, // FES: twice clk_sys, for the block RAMs the CPU, video unit and HDMA share
 	input ce,
 	input ce_n,
 	input ce_2x,
 
 	input [7:0] joystick,
 	input isGBC,
-    input real_cgb_boot,
 	input isSGB,
 	input extra_spr_en,
 
@@ -50,12 +50,7 @@ module gb (
 
 	output sdram_rd,
 
-	input cgb_boot_download,
-	input dmg_boot_download,
-	input sgb_boot_download,
-	input         ioctl_wr,
-	input  [24:0] ioctl_addr,
-	input  [15:0] ioctl_dout,
+	// FES: the boot ROMs are the built-in ones, so no download ports
 
     // Bootrom features
 	input boot_gba_en,
@@ -95,52 +90,21 @@ module gb (
 	input  serial_data_in,
 	output serial_data_out,
 	
-	// savestates
-	input        increaseSSHeaderCount,
-	input  [7:0] cart_ram_size,
-	input        save_state,
-	input        load_state,
-	input  [1:0] savestate_number,
-	output       sleep_savestate,
-	output       savestate_ovr,
-	
+	// FES: no savestates, so their memory and control ports are gone. What is
+	// left is the reset value bus the cartridge shares.
 	output [63:0] SaveStateExt_Din, 
 	output [9:0]  SaveStateExt_Adr, 
 	output        SaveStateExt_wren,
 	output        SaveStateExt_rst, 
-	input  [63:0] SaveStateExt_Dout,
-	output        SaveStateExt_load,
-	
-	output [19:0] Savestate_CRAMAddr,     
-	output        Savestate_CRAMRdEn,
-	output        Savestate_CRAMRWrEn,    
-	output [15:0] Savestate_CRAMWriteData,
-	input  [15:0] Savestate_CRAMReadData,
-
-	output [63:0] SAVE_out_Din,  	// data read from savestate
-	input  [63:0] SAVE_out_Dout, 	// data written to savestate
-	output [25:0] SAVE_out_Adr,  	// all addresses are DWORD addresses!
-	output        SAVE_out_rnw,     // read = 1, write = 0
-	output        SAVE_out_ena,     // one cycle high for each action
-	output  [7:0] SAVE_out_be,     
-	input         SAVE_out_done,    // should be one cycle high when write is done or read value is valid
-	
-	input         savestate_sdram_busy,
-
-	input         rewind_on,
-	input         rewind_active
+	input  [63:0] SaveStateExt_Dout
 );
 
-// savestates
-wire [63:0] SaveStateBus_Din;
-wire [9:0] SaveStateBus_Adr;
-wire SaveStateBus_wren, SaveStateBus_rst;
-  
-wire [15:0] Savestate_RAMWriteData;
-wire [7:0] Savestate_RAMReadData_WRAM, Savestate_RAMReadData_VRAM, Savestate_RAMReadData_ORAM, Savestate_RAMReadData_ZRAM;
-wire [19:0] Savestate_RAMAddr;
-wire [4:0] Savestate_RAMRdEn;
-wire [4:0] Savestate_RAMRWrEn;
+// FES: no savestates. The bus carries nothing; the SS_ registers behind it are
+// constants, the reset values (rtl/fes_ssreg.sv, rtl/bus_savestates.vhd).
+wire [63:0] SaveStateBus_Din  = 64'd0;
+wire [9:0]  SaveStateBus_Adr  = 10'd0;
+wire        SaveStateBus_wren = 1'b0;
+wire        SaveStateBus_rst  = 1'b0;
 
 localparam SAVESTATE_MODULES    = 8;
 wire [63:0] SaveStateBus_wired_or[0:SAVESTATE_MODULES-1];
@@ -232,6 +196,10 @@ wire hdma_sel_rom = !hdma_source_addr[15];                  // lower 32k are rom
 wire hdma_sel_cram = hdma_source_addr[15:13] == 3'b101;     // 8k cart ram at $a000
 wire hdma_sel_wram = hdma_source_addr[15:13] == 3'b110;     // 8k WRAM at $c000-$dff0
 wire hdma_sel_ext_bus = hdma_sel_rom | hdma_sel_cram;
+// FES: declared before their first use, as Quartus Pro wants (these three were further down)
+wire hdma_rd;
+wire hdma_read_wram_bus = (isGBC & hdma_rd & hdma_sel_wram);
+wire hdma_read_ext_bus = (isGBC & hdma_rd & hdma_sel_ext_bus);
 
 wire sc_start;
 wire sc_shiftclock;
@@ -308,21 +276,24 @@ wire cpu_mreq_n;
 wire cpu_halt_n;
 wire [2:0] cpu_tstate;
 
-wire clk = clk_sys & ce;
-
+// FES: no gated clocks. Upstream clocked the work, video and high RAMs with
+// clk_sys & ce_cpu, whose edge comes at the start of the enabled clock and so
+// reads the address of the same clock. Here they run on clk_mem, whose edge in
+// the middle of the enabled clock does the same.
 wire ce_cpu = cpu_speed ? ce_2x:ce;
-wire clk_cpu = clk_sys & ce_cpu;
 
 // when hdma is enabled stop CPU (GBC).
 wire hdma_cpu_stop = (isGBC & hdma_rd);
 wire cpu_clken = ~hdma_cpu_stop & ce_cpu;
 
+// FES: the reset, synchronous to the 4 MHz enable. Upstream's came out of the
+// savestate engine, which first loaded the reset values it now has as constants.
 reg reset_r  = 1;
-wire reset_ss;
+reg reset_ss = 1;
 
-//sync reset with clock
-always  @ (posedge clk) begin
-	reset_r <= reset;
+always  @ (posedge clk_sys) if (ce) begin
+	reset_r  <= reset;
+	reset_ss <= reset_r;
 end
 
 // Generate PHI signal. Normally the CPU runs from the PHI signal but the current CPU does not use it.
@@ -366,13 +337,13 @@ always @(posedge clk_sys) begin
 	else if (ce_2x) cpu_phi_d <= cpu_phi;
 end
 
-wire cpu_phi_r_ce = ce_2x & cpu_halt_n & (cpu_speed ? (phi_clk_div[1:0] == 2'd3) : (phi_clk_div == 3'd7) );
+wire cpu_cycle_ce = ce_2x & (cpu_speed ? (phi_clk_div[1:0] == 2'd3) : (phi_clk_div == 3'd7) ); // FES: runs on in HALT, for HDMA
+wire cpu_phi_r_ce = cpu_cycle_ce & cpu_halt_n;
 //wire cpu_phi_f_ce = ce_2x & cpu_halt_n & (cpu_speed ? (phi_clk_div[1:0] == 2'd1) : (phi_clk_div == 3'd3) );
 // There is an issue with falling edge missing when going out of Halt with the current CPU so do it another way.
 wire cpu_phi_f_ce = ce_2x & cpu_phi_d & ~cpu_phi;
 
 wire hdma_phi_r_ce = ce_2x & (phi_clk_div[1:0] == 2'd3);
-wire hdma_phi_f_ce = ce_2x & (phi_clk_div[1:0] == 2'd1);
 
 reg old_cpu_wr_n;
 
@@ -794,11 +765,6 @@ video video (
 
 	.extra_spr_en( extra_spr_en  ),
 	.extra_wait  ( (isGBC & hdma_rd) | dma_rd | sel_vram ),
-   
-   .Savestate_OAMRAMAddr      (Savestate_RAMAddr[7:0]),
-   .Savestate_OAMRAMRWrEn     (Savestate_RAMRWrEn[2]),
-   .Savestate_OAMRAMWriteData (Savestate_RAMWriteData[7:0]),
-   .Savestate_OAMRAMReadData  (Savestate_RAMReadData_ORAM),
 	
 	.SaveStateBus_Din  (SaveStateBus_Din ), 
 	.SaveStateBus_Adr  (SaveStateBus_Adr ),
@@ -810,8 +776,6 @@ video video (
 // total 8k/16k (CGB) vram from $8000 to $9fff
 wire cpu_wr_vram = sel_vram && !cpu_wr_n && vram_cpu_allow;
 
-wire hdma_rd;
-
 wire [7:0] vram_di = (hdma_read_wram_bus) ? wram_do :
                         (hdma_read_ext_bus) ? ext_bus_di :
                         cpu_do;
@@ -822,38 +786,23 @@ wire vram1_wren = video_rd ? 1'b0 :  vram_bank && ((hdma_rd & isGBC & ~phi_2m) |
 wire [15:0] hdma_target_addr;
 wire [12:0] vram_addr = video_rd?video_addr:(hdma_rd&&isGBC)?hdma_target_addr[12:0]:(dma_rd&&dma_sel_vram)?dma_addr[12:0]:cpu_addr[12:0];
 
-wire [7:0] Savestate_RAMReadData_VRAM0, Savestate_RAMReadData_VRAM1;
-
-dpram #(13) vram0 (
-	.clock_a   (clk_cpu  ),
-	.address_a (vram_addr),
-	.wren_a    (vram_wren),
-	.data_a    (vram_di  ),
-	.q_a       (vram_do  ),
-	
-	.clock_b   (clk_sys),
-	.address_b (Savestate_RAMAddr[12:0]),
-	.wren_b    (Savestate_RAMRWrEn[1] & !Savestate_RAMAddr[13]),
-	.data_b    (Savestate_RAMWriteData[7:0]),
-	.q_b       (Savestate_RAMReadData_VRAM0)
+// FES: block RAMs on clk_mem, with no second port for savestates
+fes_ram #(13) vram0 (
+	.clk  (clk_mem),
+	.addr (vram_addr),
+	.we   (vram_wren & ce_cpu),
+	.din  (vram_di),
+	.dout (vram_do)
 );
 
 //separate 8k for vbank1 for gbc because of BG reads
-dpram #(13) vram1 (
-	.clock_a   (clk_cpu   ),
-	.address_a (vram_addr ),
-	.wren_a    (vram1_wren),
-	.data_a    (vram_di   ),
-	.q_a       (vram1_do  ),
-	
-	.clock_b   (clk_sys),
-	.address_b (Savestate_RAMAddr[12:0]),
-	.wren_b    (Savestate_RAMRWrEn[1] & Savestate_RAMAddr[13]),
-	.data_b    (Savestate_RAMWriteData[7:0]),
-	.q_b       (Savestate_RAMReadData_VRAM1)
+fes_ram #(13) vram1 (
+	.clk  (clk_mem),
+	.addr (vram_addr),
+	.we   (vram1_wren & ce_cpu),
+	.din  (vram_di),
+	.dout (vram1_do)
 );
-
-assign Savestate_RAMReadData_VRAM = Savestate_RAMAddr[13] ? Savestate_RAMReadData_VRAM1 : Savestate_RAMReadData_VRAM0;
 
 //GBC VRAM banking
 
@@ -885,10 +834,9 @@ hdma hdma(
 	.dout			       ( hdma_do       ),
 	.din               ( cpu_do        ),
 
-	.cpu_phi_r_ce      ( cpu_phi_r_ce  ),
-	.cpu_phi_f_ce      ( cpu_phi_f_ce  ),
+	.cpu_cycle_ce      ( cpu_cycle_ce  ),
 	.hdma_phi_r_ce     ( hdma_phi_r_ce ),
-	.hdma_phi_f_ce     ( hdma_phi_f_ce ),
+	.cpu_halt_n        ( cpu_halt_n    ),
 
 	.lcd_mode          ( lcd_mode      ),
 	
@@ -911,18 +859,12 @@ hdma hdma(
 // 127 bytes internal zero page ram from $ff80 to $fffe
 wire cpu_wr_zpram = sel_zpram && !cpu_wr_n;
 
-dpram #(7) zpram (
-	.clock_a   (clk_cpu      ),
-	.address_a (cpu_addr[6:0]),
-	.wren_a    (cpu_wr_zpram ),
-	.data_a    (cpu_do       ),
-	.q_a       (zpram_do     ),
-	
-	.clock_b   (clk_sys),
-	.address_b (Savestate_RAMAddr[6:0]),
-	.wren_b    (Savestate_RAMRWrEn[3]),
-	.data_b    (Savestate_RAMWriteData[7:0]),
-	.q_b       (Savestate_RAMReadData_ZRAM)
+fes_ram #(7) zpram ( // FES
+	.clk  (clk_mem),
+	.addr (cpu_addr[6:0]),
+	.we   (cpu_wr_zpram & ce_cpu),
+	.din  (cpu_do),
+	.dout (zpram_do)
 );
 
 // --------------------------------------------------------------------
@@ -930,7 +872,6 @@ dpram #(7) zpram (
 // --------------------------------------------------------------------
 
 // Separate WRAM bus on GBC.
-wire hdma_read_wram_bus = (isGBC & hdma_rd & hdma_sel_wram);
 wire dma_read_wram_bus = (dma_rd & dma_sel_wram);
 
 wire wram_wren = ~isGBC ? (ext_bus_wram_sel & ext_bus_wr) :
@@ -946,18 +887,12 @@ wire [2:0] wram_bank_o = (!wram_bank ? 3'd1 : wram_bank);
 wire [14:0] wram_addr = (wram_addr_i[12]) ? { wram_bank_o, wram_addr_i[11:0] }  // bank 1-7 $D000-DFFF
                                           : {        3'd0, wram_addr_i[11:0] }; // bank 0   $C000-CFFF
 
-dpram #(15) wram (
-	.clock_a   (clk_cpu),
-	.address_a (wram_addr),
-	.wren_a    (wram_wren),
-	.data_a    (cpu_do),
-	.q_a       (wram_do),
-	
-	.clock_b   (clk_sys),
-	.address_b (Savestate_RAMAddr[14:0]),
-	.wren_b    (Savestate_RAMRWrEn[0]),
-	.data_b    (Savestate_RAMWriteData[7:0]),
-	.q_b       (Savestate_RAMReadData_WRAM)
+fes_ram #(15) wram ( // FES
+	.clk  (clk_mem),
+	.addr (wram_addr),
+	.we   (wram_wren & ce_cpu),
+	.din  (cpu_do),
+	.dout (wram_do)
 );
 
 //GBC WRAM banking
@@ -1000,53 +935,20 @@ assign sel_boot_rom_cgb = isGBC && (boot_rom_addr[15:8] >= 8'h02 && boot_rom_add
 assign sel_boot_rom = boot_rom_enabled && (!boot_rom_addr[15:8] || sel_boot_rom_cgb) && ~megaduck;
 
 
+// FES: no Super Game Boy, no loaded boot ROMs and so no patches to Nintendo's
+// for the GBA mode. SameBoy's are built in as a Verilog ROM.
 // $000-8FF: GBC
 // $900-9FF: DMG
-// $A00-AFF: SGB
 wire [11:0] boot_addr =
         isGBC ? boot_rom_addr[11:0] :
-        isSGB ? { 4'hA, boot_rom_addr[7:0] } :
         { 4'h9, boot_rom_addr[7:0] };
 
-wire boot_download = cgb_boot_download | dmg_boot_download | sgb_boot_download;
-wire [10:0] boot_wr_addr =
-        dmg_boot_download ? {4'h9, ioctl_addr[7:1] } :
-        sgb_boot_download ? {4'hA, ioctl_addr[7:1] } :
-        ioctl_addr[11:1];
-
-wire [7:0] boot_q;
-
-dpram_dif #(12,8,11,16,"BootROMs/cgb_boot.mif") boot_rom (
-	.clock (clk_sys),
-
-	.address_a (boot_addr),
-	.q_a (boot_q),
-
-	.address_b (boot_wr_addr),
-	.wren_b (ioctl_wr && boot_download),
-	.data_b (ioctl_dout)
+fes_boot_rom boot_rom (
+	.clk  (clk_sys),
+	.addr (boot_addr),
+	.dout (boot_do)
 );
 
-reg [7:0] boot_do_gba;
-
-always begin
-	case (boot_addr)
-		12'h0F2: boot_do_gba = 8'h00;
-		12'h0F3: boot_do_gba = 8'h00;
-		12'h0F5: boot_do_gba = 8'hCD;
-		12'h0F6: boot_do_gba = 8'hD0;
-		12'h0F7: boot_do_gba = 8'h05;
-		12'h0F8: boot_do_gba = 8'hAF;
-		12'h0F9: boot_do_gba = 8'hE0;
-		12'h0FA: boot_do_gba = 8'h70;
-		12'h0FB: boot_do_gba = 8'h04;
-		12'h409: boot_do_gba = 8'h80;
-		12'h40A: boot_do_gba = 8'hFF;
-		default: boot_do_gba = boot_q;
-	endcase
-end
-
-assign boot_do = (isGBC && boot_gba_en && real_cgb_boot) ? boot_do_gba : boot_q;
 // --------------------------------------------------------------------
 // ------------------ External bus (WRAM, Cartridge) ------------------
 // --------------------------------------------------------------------
@@ -1080,7 +982,6 @@ end
 
 assign cart_di = cpu_do;
 
-wire hdma_read_ext_bus = (isGBC & hdma_rd & hdma_sel_ext_bus);
 wire dma_read_ext_bus = (dma_rd & dma_sel_ext_bus);
 
 assign nCS = ~( hdma_read_ext_bus ? hdma_sel_cram : dma_read_ext_bus ? dma_sel_ext_ram : (sel_cram | sel_wram) );
@@ -1116,100 +1017,11 @@ assign DMA_on = cart_sel & (hdma_rd | dma_rd);
 // ------------------------ savestates -------------------------
 // --------------------------------------------------------------------
 
-wire savestate_savestate;
-wire savestate_loadstate;
-wire [31:0] savestate_address;
-wire savestate_busy;
-wire savestate_loaded;
-
 assign SaveStateExt_Din  = SaveStateBus_Din;
 assign SaveStateExt_Adr  = SaveStateBus_Adr;
 assign SaveStateExt_wren = SaveStateBus_wren;
 assign SaveStateExt_rst  = SaveStateBus_rst;
-assign SaveStateExt_load = savestate_loaded;
 
-assign Savestate_CRAMAddr      = Savestate_RAMAddr;    
-assign Savestate_CRAMRdEn      = Savestate_RAMRdEn[4];
-assign Savestate_CRAMRWrEn     = Savestate_RAMRWrEn[4];
-assign Savestate_CRAMWriteData = Savestate_RAMWriteData;
-
-wire [63:0] SaveStateBus_Dout  = SaveStateBus_wired_or[0] | SaveStateBus_wired_or[1] | SaveStateBus_wired_or[2] | SaveStateBus_wired_or[3] |
-                                 SaveStateBus_wired_or[4] | SaveStateBus_wired_or[5] | SaveStateBus_wired_or[6] | SaveStateBus_wired_or[7] |
-                                 SaveStateExt_Dout;
- 
-wire sleep_rewind, sleep_savestates;
-wire loading_savestate, saving_savestate;
- 
-gb_savestates gb_savestates (
-   .clk                    (clk_sys),
-   .reset_in               (reset_r),
-   .reset_out              (reset_ss),
-   
-   .load_done              (savestate_loaded),
-   
-   .increaseSSHeaderCount  (increaseSSHeaderCount),
-   .save                   (savestate_savestate),
-   .load                   (savestate_loadstate),
-   .savestate_address      (savestate_address),
-   .savestate_busy         (savestate_busy),      
-   
-   .cart_ram_size          (cart_ram_size),
-   
-   .lcd_vsync              (lcd_vsync),
-   
-   .BUS_Din                (SaveStateBus_Din), 
-   .BUS_Adr                (SaveStateBus_Adr), 
-   .BUS_wren               (SaveStateBus_wren), 
-   .BUS_rst                (SaveStateBus_rst), 
-   .BUS_Dout               (SaveStateBus_Dout),
-      
-   .loading_savestate      (loading_savestate),
-   .saving_savestate       (saving_savestate),
-   .sleep_savestate        (sleep_savestates),
-   .clock_ena_in           (ce_2x),
-   
-   .memory_busy            (savestate_sdram_busy),
-
-   .Save_RAMAddr           (Savestate_RAMAddr),     
-   .Save_RAMRdEn           (Savestate_RAMRdEn),
-   .Save_RAMWrEn           (Savestate_RAMRWrEn),           
-   .Save_RAMWriteData      (Savestate_RAMWriteData),   
-   .Save_RAMReadData_WRAM  (Savestate_RAMReadData_WRAM),
-   .Save_RAMReadData_VRAM  (Savestate_RAMReadData_VRAM),
-   .Save_RAMReadData_ORAM  (Savestate_RAMReadData_ORAM),
-   .Save_RAMReadData_ZRAM  (Savestate_RAMReadData_ZRAM),
-   .Save_RAMReadData_CRAM  (Savestate_CRAMReadData),
-            
-   .bus_out_Din            (SAVE_out_Din),   
-   .bus_out_Dout           (SAVE_out_Dout),  
-   .bus_out_Adr            (SAVE_out_Adr),   
-   .bus_out_rnw            (SAVE_out_rnw),   
-   .bus_out_ena            (SAVE_out_ena),   
-   .bus_out_be             (SAVE_out_be),   
-   .bus_out_done           (SAVE_out_done)  
-);
-
-gb_statemanager #(58720256, 33554432) gb_statemanager (
-   .clk                 (clk_sys),
-   .reset               (reset_r),
-
-   .rewind_on           (rewind_on),    
-   .rewind_active       (rewind_active),
-
-   .savestate_number    (savestate_number),
-   .save                (save_state),
-   .load                (load_state),
-
-   .sleep_rewind        (sleep_rewind),
-   .vsync               (lcd_vsync),       
-
-   .request_savestate   (savestate_savestate),
-   .request_loadstate   (savestate_loadstate),
-   .request_address     (savestate_address),  
-   .request_busy        (savestate_busy)     
-);
-
-assign sleep_savestate = sleep_rewind | sleep_savestates;
-assign savestate_ovr = loading_savestate | saving_savestate;
+// FES: no savestates: gb_savestates and gb_statemanager are not built
 
 endmodule
