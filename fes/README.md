@@ -1,10 +1,19 @@
 # FES port
 
-This fork builds the Game Boy for the FES DE25 against the FES MiSTer shell
+This repository builds the Game Boy for the FES DE25 against the FES MiSTer shell
 (fes-system/fes ADR 0011). Upstream: https://github.com/MiSTer-devel/Gameboy_MiSTer.
-The `master` branch mirrors upstream; port work is on `fes`. Port files live
+Port work is on `fes`. Port files live
 under `fes/` and in `rtl/fes_*`; every edit to an upstream file is marked
 `FES:` with its reason.
+
+## Not a plain fork
+
+Upstream's history holds Nintendo's boot ROM as a source file, and builds made with
+it. `master` here is upstream's history without that file and upstream's
+built cores (`releases/*.rbf`), rewritten by `fes/mirror.sh`:
+the same commits, authors and dates under new ids, each ending with the id of
+the upstream commit it came from. Commits on `fes` from before the rewrite end
+with their old id.
 
 ## Files left out, because no licence was found for them
 
