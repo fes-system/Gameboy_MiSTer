@@ -89,3 +89,6 @@ repositories. This port took SGB_MiSTer's and fitted them to the rest:
   each only while a mapper drives it, and gives the pull's value otherwise.
 - `Gameboy.sdc` keeps only the derives. Upstream's multicycle paths are not
   used; the port's own constraints are in `fes/port.sdc`, if there are any.
+- Pad: FES names a pad's buttons by place: A is the bottom one, B the right, X the
+  left and Y the top. The `jn` line puts A on the right button and B
+  on the bottom one, so B is left of A as on a real Game Boy. Fast forward is X.

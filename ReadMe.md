@@ -1,3 +1,22 @@
+**This is the [FES](https://github.com/fes-system/fes) version, for the DE25-Nano.** It builds the Game Boy and Game Boy Color as `mister.gameboy`, from [MiSTer-devel/Gameboy_MiSTer](https://github.com/MiSTer-devel/Gameboy_MiSTer). The work is on the `fes` branch.
+
+What FES changed:
+
+- **Cleaned history.** Upstream's history holds Nintendo's boot ROM. `master` here is the same history without them, so this is not a GitHub fork.
+- The boot ROMs are SameBoy's, under the MIT licence.
+- The LCD stage, clock control, joypad and RAMs are our own. No licence was found for upstream's.
+- Four built-in palettes replace palette files.
+- The pad's buttons are where the real console's pad has them.
+- FES scales and places the picture itself, so the menu has no scaler, crop or scandoubler options.
+- No Super Game Boy, MegaDuck laptop, keyboard accessories, save states or rewind.
+- H-blank DMA stops while the CPU is halted, as on the real machine.
+
+Every change, with its reason, is in [fes/README.md](fes/README.md). Games tested on FES are listed at [fes-system.org](https://fes-system.org/cores/).
+
+The rest of this page is upstream's and describes the MiSTer build. Its installation steps and some of its features don't apply to FES.
+
+---
+
 # [Gameboy](https://en.wikipedia.org/wiki/Game_Boy)  / [Gameboy Color](https://en.wikipedia.org/wiki/Game_Boy_Color) port to [MiSTer](https://github.com/MiSTer-devel/Main_MiSTer/wiki)
 
 _This is a port of [Gameboy for MiST](https://github.com/mist-devel/gameboy)_
