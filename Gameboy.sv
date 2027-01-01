@@ -131,7 +131,9 @@ localparam CONF_STR = {
 	"-;",
 	"R0,Reset;",
 	"J1,A,B,Select,Start,FastForward;", // FES: no Savestates or Rewind buttons, no savestate info strings
-	"jn,A,B,Select,Start,X;",
+	// FES: a pad's A, B, X, Y are its bottom, right, left and top buttons, so each
+	// Game Boy button is where the real one has it: B left of A. Upstream: A,B.
+	"jn,B,A,Select,Start,X;",
 	"V,v",`BUILD_DATE
 };
 
